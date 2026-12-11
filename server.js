@@ -412,4 +412,43 @@ app.get('/api/kitob1-tts', async (req, res) => {
   } catch (e) { console.log('kitob1 tts xato:', e.message); res.status(502).send('tts error'); }
 });
 
+// ===== Tibbiy rus tili A1 (2-qism): kitobdagi QR audio — /audio/tibbiy/NN-S.mp3 =====
+// tibbiy-src.json dagi fayllar bir marta yuklab olinib Supabase "tts/tibbiy/" ga (va diskka) saqlanadi.
+const TIB_DIR = path.join(require('os').tmpdir(), 'tibbiy');
+const TIB_ID = /^\d\d-[123]$/;
+let TIB_SRC = {};
+try { TIB_SRC = JSON.parse(fsK1.readFileSync(path.join(__dirname, 'tibbiy-src.json'), 'utf8')); } catch (e) { console.log('tibbiy: manba ro\'yxati yo\'q'); }
+const tibPub = (id) => SB_URL + '/storage/v1/object/public/tts/tibbiy/' + id + '.mp3';
+const tibState = { total: Object.keys(TIB_SRC).length, supabase: 0, disk: 0, done: false, errors: [] };
+(async function tibImport() {
+  try { fsK1.mkdirSync(TIB_DIR, { recursive: true }); } catch (e) {}
+  if (k1sc) {
+    try { const { data } = await k1sc.storage.getBucket('tts'); if (!data) await k1sc.storage.createBucket('tts', { public: true }); } catch (e) {}
+  }
+  for (const [id, url] of Object.entries(TIB_SRC)) {
+    if (!TIB_ID.test(id)) continue;
+    try {
+      if (k1sc) { try { const h = await fetch(tibPub(id), { method: 'HEAD' }); if (h.ok) { tibState.supabase++; continue; } } catch (e) {} }
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('manba ' + r.status);
+      const buf = Buffer.from(await r.arrayBuffer());
+      fsK1.writeFileSync(path.join(TIB_DIR, id + '.mp3'), buf); tibState.disk++;
+      if (k1sc) {
+        const { error } = await k1sc.storage.from('tts').upload('tibbiy/' + id + '.mp3', buf, { contentType: 'audio/mpeg', upsert: true, cacheControl: '31536000' });
+        if (error) tibState.errors.push(id + ': ' + error.message); else tibState.supabase++;
+      }
+    } catch (e) { tibState.errors.push(id + ': ' + e.message); }
+  }
+  tibState.done = true;
+  console.log('tibbiy audio:', JSON.stringify(tibState));
+})();
+app.get('/audio/tibbiy/_status', (req, res) => res.json(tibState));
+app.get(/^\/audio\/tibbiy\/(\d\d-[123])\.mp3$/, async (req, res) => {
+  const id = req.params[0];
+  const f = path.join(TIB_DIR, id + '.mp3');
+  if (fsK1.existsSync(f)) { res.setHeader('Cache-Control', 'public, max-age=86400'); return res.sendFile(f, { headers: { 'Content-Type': 'audio/mpeg' } }); }
+  try { const h = await fetch(tibPub(id), { method: 'HEAD' }); if (h.ok) return res.redirect(302, tibPub(id)); } catch (e) {}
+  res.status(404).send('audio topilmadi');
+});
+
 app.listen(PORT, () => console.log(`Pushkina site running on port ${PORT}`));
