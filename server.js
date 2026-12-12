@@ -443,8 +443,73 @@ const tibState = { total: Object.keys(TIB_SRC).length, supabase: 0, disk: 0, don
   console.log('tibbiy audio:', JSON.stringify(tibState));
 })();
 app.get('/audio/tibbiy/_status', (req, res) => res.json(tibState));
+let TIB_TEXT = {};
+try { TIB_TEXT = JSON.parse(fsK1.readFileSync(path.join(__dirname, 'tibbiy-text.json'), 'utf8')); } catch (e) { console.log('tibbiy: matnlar yo\'q'); }
+const tibEsc = (t) => String(t || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const tibCap = (t) => t.charAt(0) + t.slice(1).toLowerCase();
+function tibPage(id) {
+  const [ln, sl] = id.split('-'); const L = TIB_TEXT[ln]; if (!L) return null; const it = L.items[sl]; if (!it) return null;
+  const tabs = [['1', 'Диалог 1'], ['2', 'Диалог 2'], ['3', 'Текст']].map(([k, t]) =>
+    `<a class="tab${k === sl ? ' on' : ''}" href="/audio/tibbiy/${ln}-${k}.mp3">${t}</a>`).join('');
+  let body = '';
+  if (it.kind === 'dialog') {
+    const who = []; it.lines.forEach(([w]) => { if (!who.includes(w)) who.push(w); });
+    body = '<div class="dlg">' + it.lines.map(([w, t]) => {
+      const k = who.indexOf(w) % 2;
+      return `<div class="ln s${k}"><div class="who">${tibEsc(w)}</div><div class="bub">${tibEsc(t)}</div></div>`;
+    }).join('') + '</div>';
+  } else {
+    const sents = it.text.split(/(?<=[.!?»])\s+(?=[А-ЯЁ«])/); const paras = [];
+    sents.forEach((snt, i) => { const p = Math.floor(i / 4); (paras[p] = paras[p] || []).push(snt); });
+    body = '<div class="txt">' + paras.map((p) => `<p>${tibEsc(p.join(' '))}</p>`).join('') + '</div>';
+  }
+  const prevL = String(+ln - 1).padStart(2, '0'), nextL = String(+ln + 1).padStart(2, '0');
+  const plain = (t) => t.replace(/́/g, '');
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Урок ${+ln} · ${tibEsc(tibCap(plain(L.ru)))} — Медицинский русский язык А1</title>
+<link rel="icon" href="/icon-192.png"><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;background:#eef6f5;color:#16283e}
+.top{background:#0f2c4c;color:#fff;padding:18px 18px 34px;position:relative;overflow:hidden}
+.top:after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:rgba(18,167,160,.25)}
+.brand{display:flex;align-items:center;gap:10px;font-size:13px;color:#7fd3cc;position:relative;z-index:1}
+.brand img{width:34px;height:34px;border-radius:50%;background:#faf7f0}
+h1{margin:14px 0 2px;font-size:24px;position:relative;z-index:1}.uz{color:#7fd3cc;font-size:15px;position:relative;z-index:1}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+.tabs{display:flex;gap:8px;margin:-20px 0 14px;position:relative;z-index:2}
+.tab{flex:1;text-align:center;padding:11px 6px;border-radius:12px;background:#fff;color:#0f2c4c;text-decoration:none;font-weight:600;font-size:15px;box-shadow:0 2px 8px rgba(15,44,76,.12)}
+.tab.on{background:#12a7a0;color:#fff}
+.card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 10px rgba(15,44,76,.08);margin-bottom:14px}
+.ttl{font-weight:700;font-size:18px;margin:0 0 12px;color:#0f2c4c}
+audio{width:100%}.sp{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:#607082}
+.sp button{border:1px solid #12a7a0;background:#fff;color:#0f2c4c;border-radius:20px;padding:6px 12px;font-size:14px}
+.sp button.on{background:#12a7a0;color:#fff}
+.dlg .ln{display:flex;flex-direction:column;margin:10px 0}.dlg .s1{align-items:flex-end}
+.who{font-size:12px;font-weight:700;color:#12a7a0;margin:0 6px 3px;text-transform:uppercase;letter-spacing:.3px}.s1 .who{color:#c08a2c}
+.bub{max-width:88%;padding:10px 14px;border-radius:16px;font-size:18px;line-height:1.5;background:#e3f4f2}.s1 .bub{background:#fbf1de}
+.txt p{font-size:18px;line-height:1.7;margin:0 0 12px}
+.nav{display:flex;justify-content:space-between;gap:10px}.nav a{color:#0f2c4c;font-size:14px;text-decoration:none;padding:8px 0}
+.foot{text-align:center;color:#607082;font-size:13px;margin-top:18px}.foot a{color:#12a7a0}
+</style></head><body><div class="top"><div class="brand"><img src="/icon-192.png" alt="">Akademiya Pushkina · Медицинский русский язык · А1</div>
+<h1>Урок ${+ln} · ${tibEsc(tibCap(L.ru))}</h1><div class="uz">${+ln}-dars · ${tibEsc(L.uz)}</div></div>
+<div class="wrap"><div class="tabs">${tabs}</div>
+<div class="card"><div class="ttl">${tibEsc(it.title)}</div>
+<audio controls preload="metadata" src="/audio/tibbiy/${id}.mp3?raw=1"></audio>
+<div class="sp">Tezlik: <button data-r="0.75">0.75×</button><button data-r="1" class="on">1×</button><button data-r="1.25">1.25×</button>
+<button id="acc" style="margin-left:auto">Urg‘u: bor</button></div></div>
+<div class="card" id="tx">${body}</div>
+<div class="nav">${+ln > 1 ? `<a href="/audio/tibbiy/${prevL}-1.mp3">← ${+ln - 1}-dars</a>` : '<span></span>'}${+ln < 20 ? `<a href="/audio/tibbiy/${nextL}-1.mp3">${+ln + 1}-dars →</a>` : ''}</div>
+<div class="foot">Akademiya Pushkina · Samarqand · <a href="https://www.pushkina.uz">www.pushkina.uz</a></div></div>
+<script>
+var a=document.querySelector('audio');document.querySelectorAll('.sp [data-r]').forEach(function(b){b.onclick=function(){a.playbackRate=+b.dataset.r;document.querySelectorAll('.sp [data-r]').forEach(function(x){x.classList.toggle('on',x===b)})}});
+var els=[].slice.call(document.querySelectorAll('.bub,.txt p')),orig=els.map(function(e){return e.textContent}),on=true;
+var ab=document.getElementById('acc');ab.onclick=function(){on=!on;els.forEach(function(e,i){e.textContent=on?orig[i]:orig[i].replace(/\\u0301/g,'')});ab.textContent=on?'Urg‘u: bor':'Urg‘u: yo‘q'};
+</script></body></html>`;
+}
 app.get(/^\/audio\/tibbiy\/(\d\d-[123])\.mp3$/, async (req, res) => {
   const id = req.params[0];
+  if (!('raw' in req.query) && /text\/html/.test(req.headers.accept || '')) {
+    const html = tibPage(id); if (html) { res.setHeader('Cache-Control', 'no-cache'); return res.type('html').send(html); }
+  }
   const f = path.join(TIB_DIR, id + '.mp3');
   if (fsK1.existsSync(f)) { res.setHeader('Cache-Control', 'public, max-age=86400'); return res.sendFile(f, { headers: { 'Content-Type': 'audio/mpeg' } }); }
   try { const h = await fetch(tibPub(id), { method: 'HEAD' }); if (h.ok) return res.redirect(302, tibPub(id)); } catch (e) {}
