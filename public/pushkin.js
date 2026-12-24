@@ -1,0 +1,211 @@
+/* ============ PUSHKIN BILAN OVOZLI SUHBAT ============
+   Fotorealistik obraz (AI yaratgan surat) WebGL'da jonlanadi: og'iz ovozga mos, ko'z yumish, bosh va nafas harakati.
+   Umumiy funksiyalar index.html dan: authHeaders, wEsc, renderMain, activeTab. */
+const PKR_LANGS = {ru:{name:'Rus tili', loc:'ru-RU'}, en:{name:'Ingliz tili', loc:'en-US'}};
+const PKR_LEVELS = ['A1','A2','B1','B2','C1'];
+const PKR_TOPICS = [['free','Erkin suhbat'],['meet','Tanishuv'],['shop','Do\'konda'],['cafe','Kafeda'],['travel','Sayohatda'],['doctor','Shifokorda'],['job','Ish suhbati']];
+const PKR_HELLO = {
+  ru:{free:['Здравствуйте! Я Пушкин. Как у вас дела сегодня?','Assalomu alaykum! Men Pushkinman. Bugun ishlaringiz qalay?','У меня всё хорошо, спасибо!'],
+      meet:['Здравствуйте! Меня зовут Александр. А как вас зовут?','Assalomu alaykum! Mening ismim Aleksandr. Sizning ismingiz nima?','Меня зовут ...'],
+      shop:['Добрый день! Добро пожаловать в магазин. Что вы хотите купить?','Xayrli kun! Do\'konga xush kelibsiz. Nima sotib olmoqchisiz?','Я хочу купить хлеб и молоко.'],
+      cafe:['Добрый вечер! Вот меню. Что вы будете заказывать?','Xayrli kech! Mana menyu. Nima buyurasiz?','Я буду чай и плов, пожалуйста.'],
+      travel:['Здравствуйте! Добро пожаловать в отель. Вы бронировали номер?','Assalomu alaykum! Mehmonxonaga xush kelibsiz. Xona band qilganmisiz?','Да, я бронировал номер на два дня.'],
+      doctor:['Здравствуйте! Проходите, садитесь. Что вас беспокоит?','Assalomu alaykum! Kiring, o\'tiring. Nima bezovta qilyapti?','У меня болит голова.'],
+      job:['Здравствуйте! Спасибо, что пришли. Расскажите немного о себе.','Assalomu alaykum! Kelganingiz uchun rahmat. O\'zingiz haqingizda biroz gapirib bering.','Меня зовут ..., я студент.']},
+  en:{free:['Hello! I am Pushkin. How are you today?','Salom! Men Pushkinman. Bugun qandaysiz?','I am fine, thank you!'],
+      meet:['Hello! My name is Alexander. What is your name?','Salom! Mening ismim Aleksandr. Sizning ismingiz nima?','My name is ...'],
+      shop:['Good afternoon! Welcome to our shop. What would you like to buy?','Xayrli kun! Do\'konimizga xush kelibsiz. Nima sotib olmoqchisiz?','I would like some bread, please.'],
+      cafe:['Good evening! Here is the menu. What would you like to order?','Xayrli kech! Mana menyu. Nima buyurasiz?','I would like a cup of tea, please.'],
+      travel:['Hello! Welcome to our hotel. Do you have a reservation?','Salom! Mehmonxonamizga xush kelibsiz. Xona band qilganmisiz?','Yes, I have a reservation for two nights.'],
+      doctor:['Hello! Please, have a seat. What seems to be the problem?','Salom! Marhamat, o\'tiring. Nima bezovta qilyapti?','I have a headache.'],
+      job:['Hello! Thank you for coming. Please tell me about yourself.','Salom! Kelganingiz uchun rahmat. O\'zingiz haqingizda gapirib bering.','My name is ..., and I am a student.']}
+};
+let PKR = null; // sahifa bir marta quriladi va qayta chizilganda o'sha DOM ishlatiladi
+
+/* ---------- jonli portret ---------- */
+const PKR_VS = 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
+const PKR_FS = `precision highp float;varying vec2 v;uniform sampler2D F,M,E;uniform vec4 head;uniform vec2 mf;uniform float mk,br,fl;uniform vec3 ey;uniform vec2 crop;
+float ell(vec2 q,vec2 c,vec2 r,float f){vec2 d=(q-c)/r;return clamp((1.-length(d))/f,0.,1.);}
+vec3 cell(vec2 q,float i){vec2 u=(q-vec2(435.,585.))/vec2(420.,350.);u=clamp(u,.004,.996);return texture2D(M,(vec2(mod(i,4.),floor(i/4.))+u)/4.).rgb;}
+vec3 eye(vec2 q,float i){vec2 u=(q-vec2(425.,400.))/vec2(410.,140.);u=clamp(u,vec2(.004,.012),vec2(.996,.988));return texture2D(E,vec2(u.x,(i+u.y)/3.)).rgb;}
+void main(){vec2 q=vec2(.5)+(v-.5)*crop;q.y+=(1.-crop.y)*-.06;q*=1254.;
+ float body=smoothstep(760.,1254.,q.y);q.y+=br*(3.+7.*body);
+ vec2 c=vec2(640.,860.);float w=ell(q,vec2(630.,470.),vec2(620.,700.),.55);w=w*w*(3.-2.*w)*(1.-smoothstep(860.,1010.,q.y)*.85);
+ vec2 d=q-c;float a=head.z*w;vec2 r=vec2(d.x*cos(a)+d.y*sin(a),-d.x*sin(a)+d.y*cos(a));q=c+mix(d,r,1.)-head.xy*w-vec2(0.,d.y*head.w*w);
+ q=clamp(q,vec2(1.),vec2(1253.));vec3 o=texture2D(F,q/1254.).rgb;
+ float m=ell(q,vec2(645.,735.),vec2(205.,190.),.38)*clamp((q.y-620.)/45.,0.,1.);
+ if(m>0.&&(mf.x>0.||mf.y>0.)){o=mix(o,mix(cell(q,mf.x),cell(q,mf.y),mk),m);}
+ float e=max(ell(q,vec2(522.,468.),vec2(92.,62.),.45),ell(q,vec2(735.,466.),vec2(92.,62.),.45));
+ if(e>0.&&ey.y>0.){o=mix(o,mix(eye(q,ey.x),eye(q,ey.y),ey.z),e);}
+ float g=ell(q,vec2(1090.,700.),vec2(360.,420.),1.);o*=1.+fl*g;
+ gl_FragColor=vec4(o,1.);}`;
+function pkrImg(src){ return new Promise((ok,no)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = no; i.src = src; }); }
+class PkrFace{
+  constructor(cv, fallback){ this.cv = cv; this.fb = fallback; this.o = 0; this.vis = 'ah'; this.target = 0; this.tvis = 'ah'; this.mode = ''; this.blinkAt = 1.5; this.t0 = performance.now(); this.nod = 0; this.ready = this.init().catch(e=>{ console.warn('pushkin gl', e); this.cv.style.display = 'none'; this.fb.style.display = 'block'; }); }
+  async init(){
+    const [f,m,e] = await Promise.all(['face','mouth','eyes'].map(n=>pkrImg('/pushkin/'+n+'.jpg?v=114')));
+    const gl = this.gl = this.cv.getContext('webgl', {alpha:false, antialias:false, powerPreference:'low-power'}); if(!gl) throw new Error('webgl');
+    const sh = (t,s)=>{ const x = gl.createShader(t); gl.shaderSource(x,s); gl.compileShader(x); if(!gl.getShaderParameter(x,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const pr = this.pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER,PKR_VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER,PKR_FS)); gl.linkProgram(pr); if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) throw new Error('link'); gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW); const l = gl.getAttribLocation(pr,'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+    [f,m,e].forEach((im,i)=>{ gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im); });
+    this.u = {}; ['F','M','E','head','mf','mk','br','fl','ey','crop'].forEach(n=>this.u[n] = gl.getUniformLocation(pr,n)); gl.uniform1i(this.u.F,0); gl.uniform1i(this.u.M,1); gl.uniform1i(this.u.E,2);
+    this.cv.addEventListener('webglcontextlost', ()=>{ this.cv.style.display = 'none'; this.fb.style.display = 'block'; this.gl = null; });
+    this.calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; this.start();
+  }
+  start(){ if(this.run || !this.gl) return; this.run = true; let last = 0; const f = (n)=>{ if(!this.cv.isConnected){ this.run = false; if(this.onGone) this.onGone(); return; } requestAnimationFrame(f); if(n-last<30) return; const dt = Math.min(.1,(n-last)/1000); last = n; this.draw((n-this.t0)/1000, dt); }; requestAnimationFrame(f); }
+  /* og'iz: vis — ah|ee|oo, o — 0..1 ochiqlik. Shakl faqat og'iz deyarli yopilganda almashadi */
+  draw(t, dt){
+    const gl = this.gl; if(!gl) return; if(this.drive) this.drive();
+    const want = (this.tvis!==this.vis && this.o>.22) ? 0 : this.target; if(this.tvis!==this.vis && this.o<=.24) this.vis = this.tvis;
+    this.o += (want-this.o)*(1-Math.exp(-dt*(want>this.o?26:20))); if(this.o<.01) this.o = 0;
+    const seq = {ah:[0,1,2,3,4,5,6], ee:[0,7,8,9,10], oo:[0,11,12,13,14]}[this.vis], p = this.o*(seq.length-1), i = Math.min(seq.length-2, Math.floor(p));
+    const dpr = Math.min(2, devicePixelRatio||1), W = Math.round(this.cv.clientWidth*dpr), H = Math.round(this.cv.clientHeight*dpr); if(!W || !H) return; if(this.cv.width!==W || this.cv.height!==H){ this.cv.width = W; this.cv.height = H; gl.viewport(0,0,W,H); }
+    const asp = W/H, crop = asp>=1 ? [.94,.94/asp] : [.94*asp,.94];
+    const sp = this.mode==='speaking', li = this.mode==='listening', th = this.mode==='thinking', k = this.calm?.25:1;
+    this.nod += ((sp?this.o:0)-this.nod)*(1-Math.exp(-dt*5));
+    const s = (a,b)=>Math.sin(t*a+b); const hx = k*(s(.53,0)*7+s(1.13,2)*3+(sp?s(2.1,1)*5:0)+(th?9:0)), hy = k*(s(.71,1)*4+s(1.7,0)*1.5+this.nod*9+(li?4+s(2.6,0)*3:0)-(th?5:0)), rz = k*(s(.41,.5)*.009+(sp?s(1.35,0)*.011:0)+(li?.022:0)-(th?.02:0));
+    this.lean = (this.lean||0)+((li?.018:0)-(this.lean||0))*(1-Math.exp(-dt*3)); this.hs = this.hs||[0,0,0]; [hx,hy,rz].forEach((x,j)=>this.hs[j] += (x-this.hs[j])*(1-Math.exp(-dt*6)));
+    let e = [0,0,0]; const q = t-this.blinkAt; if(q>.24){ this.blinkAt = t+(Math.random()<.16?.18:1.8+Math.random()*3.4); } else if(q>0){ const b = q<.07?q/.07:q<.11?1:1-(q-.11)/.13; e = b<.5 ? [0,1,b*2] : [1,2,(b-.5)*2]; }
+    gl.uniform4f(this.u.head,this.hs[0],this.hs[1],this.hs[2],this.lean); gl.uniform2f(this.u.mf,seq[i],seq[i+1]); gl.uniform1f(this.u.mk,p-i); gl.uniform1f(this.u.br,k*s(1.45,0)); gl.uniform1f(this.u.fl,k*.035*(s(11,0)+s(17.3,1)+s(5.1,2))); gl.uniform3f(this.u.ey,e[0],e[1],e[2]); gl.uniform2f(this.u.crop,crop[0],crop[1]); gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+}
+const PKR_VOW = {ah:'аяaа́', ee:'еэиыёeiyй', oo:'оуюouw'};
+/* matnning p (0..1) joyidagi eng yaqin unli */
+function pkrVowel(txt, p){ const n = txt.length; let i = Math.min(n-1, Math.max(0, Math.floor(p*n))); for(let d=0; d<5; d++) for(const j of [i+d,i-d]){ const c = (txt[j]||'').toLowerCase(); for(const k in PKR_VOW) if(PKR_VOW[k].includes(c) && c) return k; } return 'ee'; }
+
+/* ---------- sahifa ---------- */
+function pkrBuild(){
+  const el = document.createElement('div'); el.className = 'pkr';
+  el.innerHTML = `<div class="pkr-stage"><canvas class="pkr-cv" role="img" aria-label="Pushkin obrazi"></canvas><img class="pkr-fb" src="/pushkin/face.jpg?v=114" alt="Pushkin obrazi" style="display:none">
+      <div class="pkr-top"><span class="pkr-chip" id="pkr-status">Aleksandr Pushkin</span><span class="pkr-chip dim" id="pkr-left"></span></div>
+      <div class="pkr-shade"></div><div class="pkr-cap" id="pkr-cap" aria-live="polite"></div>
+      <div class="pkr-ctl" id="pkr-ctl"></div></div>
+    <div class="pkr-side" id="pkr-side"></div>`;
+  PKR = {el, lang:null, level:null, topic:'free', on:false, hist:[], busy:false, voice:true, hands:true, showUz:false, left:null, limit:30, blocked:null, tts:null, mode:'', live:'', err:''};
+  PKR.face = new PkrFace(el.querySelector('.pkr-cv'), el.querySelector('.pkr-fb'));
+  PKR.face.onGone = ()=>pkrStopAll();
+  pkrDraw(); pkrQuota(); return el;
+}
+const pkr$ = id=>PKR.el.querySelector('#'+id);
+function renderAiChat(){ setTimeout(()=>{ const h = document.getElementById('pkr-host'); if(!h) return; const el = PKR ? PKR.el : pkrBuild(); h.replaceChildren(el); PKR.face.start(); }, 0); return `<div class="topbar"><div><h1>Pushkin bilan suhbat</h1><p>Ovoz bilan gapiring, xatolaringizni o'zbekcha tushuntiradi.</p></div></div><div id="pkr-host"></div>`; }
+async function pkrQuota(){
+  try{ const r = await fetch('/api/chat/quota', {headers:authHeaders(), cache:'no-store'}), j = await r.json().catch(()=>({}));
+    if(r.ok){ PKR.left = j.left; PKR.limit = j.limit; PKR.tts = !!j.tts; } else if(r.status===403) PKR.blocked = j.error || 'AI suhbat sizga hali ochilmagan.'; pkrDraw(); }catch(e){}
+}
+function pkrMode(m){ PKR.mode = m; PKR.face.mode = m; PKR.el.dataset.mode = m; if(m!=='speaking'){ PKR.face.target = 0; PKR.face.drive = null; } pkrDrawTop(); }
+function pkrDrawTop(){
+  pkr$('pkr-status').textContent = {speaking:'Gapiryapti', listening:'Sizni tinglayapti', thinking:'O\'ylayapti'}[PKR.mode] || 'Aleksandr Pushkin';
+  pkr$('pkr-left').textContent = PKR.left!=null ? `${PKR.left} / ${PKR.limit} xabar` : ''; pkr$('pkr-left').hidden = PKR.left==null;
+  const last = [...PKR.hist].reverse().find(m=>m.role==='assistant'), cap = pkr$('pkr-cap');
+  cap.innerHTML = PKR.mode==='listening' ? `<b>${wEsc(PKR.live||'Gapiring...')}</b>` : PKR.err ? `<b class="err">${wEsc(PKR.err)}</b>` : PKR.on && last ? `<b>${wEsc(last.content)}</b>${PKR.showUz && last.uz?`<i>${wEsc(last.uz)}</i>`:''}` : '';
+  pkr$('pkr-ctl').innerHTML = !PKR.on ? '' : `<button class="pkr-b ${PKR.showUz?'on':''}" onclick="PKR.showUz=!PKR.showUz;pkrDraw()">Tarjima</button>
+    <button class="pkr-mic ${PKR.mode}" onclick="pkrMic()" ${PKR.busy?'disabled':''} aria-label="${PKR.mode==='listening'?'To\'xtatish':'Gapirish'}">${PKR.mode==='listening'?'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':'<svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'}</button>
+    <button class="pkr-b" onclick="pkrAgain()" ${last?'':'disabled'}>Qayta ayt</button>`;
+}
+function pkrDraw(){
+  pkrDrawTop(); const s = pkr$('pkr-side');
+  if(PKR.blocked){ s.innerHTML = `<div class="card"><div class="empty">${wEsc(PKR.blocked)}</div></div>`; return; }
+  if(!PKR.on){
+    const row = (a,cur,fn)=>`<div class="pkr-row">${a.map(([k,l])=>`<button class="btn sm ${cur===k?'gold':'outline'}" aria-pressed="${cur===k}" onclick="${fn}('${k}')">${l}</button>`).join('')}</div>`;
+    s.innerHTML = `<div class="card"><label>Qaysi tilda gaplashamiz?</label>${row(Object.entries(PKR_LANGS).map(([k,v])=>[k,v.name]),PKR.lang,'pkrPickLang')}
+      <label>Darajangiz</label>${row(PKR_LEVELS.map(l=>[l,l]),PKR.level,'pkrPickLevel')}
+      <label>Mavzu</label>${row(PKR_TOPICS,PKR.topic,'pkrPickTopic')}
+      <button class="btn gold pkr-go" onclick="pkrStart()" ${PKR.lang&&PKR.level?'':'disabled'}>Suhbatni boshlash</button>
+      <p class="pkr-note">Obraz va suhbat sun'iy intellekt yordamida yaratilgan. Mikrofon Chrome'da eng yaxshi ishlaydi.</p></div>`; return; }
+  const box = s.querySelector('.pkr-log'), msgs = PKR.hist.map(m=>m.role==='user' ? `<div class="pkr-m me">${wEsc(m.content)}</div>${pkrFix(m.mistakes)}` : `<div class="pkr-m">${wEsc(m.content)}${PKR.showUz&&m.uz?`<i>${wEsc(m.uz)}</i>`:''}</div>`).join('');
+  const last = PKR.hist[PKR.hist.length-1], hint = last && last.role==='assistant' && last.hint;
+  if(!box){ s.innerHTML = `<div class="card"><div class="pkr-log"></div><div class="pkr-hint"></div>
+      <form class="pkr-form" onsubmit="event.preventDefault();pkrSend(this.t.value);this.t.value=''"><input type="text" name="t" autocomplete="off" aria-label="Xabar" placeholder="Yoki yozib yuboring"><button class="btn gold">Yuborish</button></form>
+      <div class="pkr-opts"></div></div>`; }
+  s.querySelector('.pkr-log').innerHTML = msgs + (PKR.busy?'<div class="pkr-m wait"><span></span><span></span><span></span></div>':'');
+  s.querySelector('.pkr-hint').innerHTML = hint && !PKR.busy ? (PKR.hintOpen ? `<div class="pkr-tip">Masalan: <b>${wEsc(hint)}</b></div>` : `<button class="btn sm outline" onclick="PKR.hintOpen=true;pkrDraw()">Nima deyishni bilmayapman</button>`) : '';
+  s.querySelector('.pkr-opts').innerHTML = `<label><input type="checkbox" ${PKR.voice?'checked':''} onchange="PKR.voice=this.checked;if(!PKR.voice)pkrHush()"> Ovozli javob</label><label><input type="checkbox" ${PKR.hands?'checked':''} onchange="PKR.hands=this.checked"> Javobdan keyin mikrofon o'zi yonsin</label><button class="btn sm outline" onclick="pkrFinish()">Suhbatni tugatish</button>`;
+  const l = s.querySelector('.pkr-log'); l.scrollTop = l.scrollHeight;
+}
+function pkrFix(a){ return a && a.length ? `<div class="pkr-fix">${a.map(x=>`<div><s>${wEsc(x.said)}</s> <b>${wEsc(x.fix)}</b><br>${wEsc(x.why)}</div>`).join('')}</div>` : a ? '<div class="pkr-ok">Xatosiz!</div>' : ''; }
+function pkrPickLang(k){ PKR.lang = k; pkrDraw(); } function pkrPickLevel(k){ PKR.level = k; pkrDraw(); } function pkrPickTopic(k){ PKR.topic = k; pkrDraw(); }
+function pkrStart(){
+  pkrUnlock(); const h = PKR_HELLO[PKR.lang][PKR.topic]; Object.assign(PKR, {on:true, err:'', hintOpen:false, hist:[{role:'assistant', content:h[0], uz:h[1], hint:h[2]}], usedMic:false}); pkrDraw(); PKR.el.scrollIntoView({block:'start', behavior:'smooth'}); pkrSay(h[0], false);
+}
+function pkrFinish(){
+  pkrStopAll(); const all = PKR.hist.flatMap(m=>m.mistakes||[]), n = PKR.hist.filter(m=>m.role==='user').length; PKR.on = false; PKR.err = ''; pkrMode(''); pkrDraw();
+  if(!n) return; const d = document.createElement('div'); d.className = 'card pkr-sum'; d.innerHTML = `<h3>Suhbat yakuni</h3><p>Siz ${n} ta gap aytdingiz${all.length?`, ${all.length} ta xato topildi. Shularni takrorlang:`:' va xato qilmadingiz. Barakalla!'}</p>${all.length?pkrFix(all):''}`; pkr$('pkr-side').prepend(d);
+}
+/* ---------- ovoz ---------- */
+function pkrUnlock(){ // telefonlarda ovoz faqat bosishdan keyin ochiladi
+  if(!PKR.au){ PKR.au = new Audio(); try{ const AC = window.AudioContext||window.webkitAudioContext; PKR.ac = new AC(); const src = PKR.ac.createMediaElementSource(PKR.au); PKR.an = PKR.ac.createAnalyser(); PKR.an.fftSize = 1024; src.connect(PKR.an); PKR.an.connect(PKR.ac.destination); PKR.buf = new Uint8Array(1024); }catch(e){ PKR.an = null; } }
+  if(PKR.ac && PKR.ac.state!=='running') PKR.ac.resume().catch(()=>{});
+  if(!PKR.auOk){ PKR.auOk = true; PKR.au.src = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='; PKR.au.play().catch(()=>{}); } // iPhone: bosish paytida bir marta ochiladi
+}
+function pkrHush(){ PKR.sayId = (PKR.sayId||0)+1; if(PKR.au) PKR.au.pause(); if('speechSynthesis' in window) speechSynthesis.cancel(); if(PKR.mode==='speaking') pkrMode(''); }
+function pkrStopAll(){ pkrHush(); pkrMicStop(); }
+function pkrAgain(){ const m = [...PKR.hist].reverse().find(x=>x.role==='assistant'); if(m){ pkrUnlock(); pkrMicStop(); pkrSay(m.content, false); } }
+async function pkrSay(text, thenListen){
+  pkrHush(); const id = PKR.sayId; const done = ()=>{ if(id!==PKR.sayId) return; pkrMode(''); if(thenListen && PKR.hands && PKR.on && PKR.left!==0) pkrListen(); };
+  if(!PKR.voice){ done(); return; }
+  if(PKR.tts!==false){
+    try{
+      const r = await fetch('/api/tts', {method:'POST', headers:authHeaders(), body:JSON.stringify({text, lang:PKR.lang})}); if(id!==PKR.sayId) return; if(r.status===503) PKR.tts = false; if(!r.ok) throw new Error('tts '+r.status);
+      const url = URL.createObjectURL(await r.blob()); if(id!==PKR.sayId) return; const a = PKR.au; a.src = url; a.onended = ()=>{ URL.revokeObjectURL(url); done(); }; a.onerror = ()=>{ URL.revokeObjectURL(url); done(); };
+      if(PKR.ac && PKR.ac.state!=='running') await Promise.race([PKR.ac.resume(), new Promise(k=>setTimeout(k,600))]).catch(()=>{});
+      await a.play(); if(id!==PKR.sayId){ return; } pkrMode('speaking'); let pk = .12;
+      PKR.face.drive = ()=>{ let lv = .5; if(PKR.an){ PKR.an.getByteTimeDomainData(PKR.buf); let s = 0; for(const x of PKR.buf) s += (x-128)*(x-128); lv = Math.sqrt(s/PKR.buf.length)/128; pk = Math.max(pk*.997, lv, .06); lv = lv/pk; } const v = pkrVowel(text, a.duration ? a.currentTime/a.duration : 0); PKR.face.tvis = v; PKR.face.target = lv<.12 ? 0 : Math.min(1, Math.pow(lv,.75)*(v==='ah'?.95:1.1)); };
+      return;
+    }catch(e){ if(id!==PKR.sayId) return; console.warn('tts', e); }
+  }
+  if(!('speechSynthesis' in window)){ done(); return; }
+  const loc = PKR_LANGS[PKR.lang].loc, u = new SpeechSynthesisUtterance(text); u.lang = loc; u.rate = ['A1','A2'].includes(PKR.level) ? .85 : .97;
+  const vs = speechSynthesis.getVoices().filter(x=>(x.lang||'').replace('_','-').slice(0,2)===loc.slice(0,2)); const male = vs.find(x=>/male|dmitr|pavel|yuri|maxim|david|guy|daniel|alex/i.test(x.name) && !/female/i.test(x.name)); if(male||vs[0]) u.voice = male||vs[0];
+  let t0 = 0, ci = 0, ct = 0; const cps = 14*u.rate;
+  u.onboundary = e=>{ ci = e.charIndex; ct = performance.now(); };
+  u.onstart = ()=>{ if(id!==PKR.sayId) return; t0 = ct = performance.now(); pkrMode('speaking'); PKR.face.drive = ()=>{ const i = Math.min(text.length-1, Math.floor(ci+(performance.now()-ct)/1000*cps)), c = (text[i]||' ').toLowerCase(), v = pkrVowel(text, i/text.length); PKR.face.tvis = v; PKR.face.target = /[\s.,!?;:—-]/.test(c) ? .05 : /[мпбmpb]/.test(c) ? 0 : /[аяеэиыоуюёaeiouy]/.test(c) ? (v==='ah'?.75:.9) : .38; }; };
+  u.onend = u.onerror = done; PKR.utt = u; speechSynthesis.speak(u);
+}
+/* ---------- mikrofon ---------- */
+function pkrMic(){ pkrUnlock(); if(PKR.mode==='listening'){ if(PKR.rec) try{ PKR.rec.stop(); }catch(e){} return; } pkrHush(); pkrListen(); }
+function pkrMicStop(){ const r = PKR.rec; PKR.rec = null; if(r){ r.onresult = r.onend = r.onerror = null; try{ r.abort(); }catch(e){} } if(PKR.mode==='listening') pkrMode(''); }
+function pkrListen(){
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition; PKR.err = '';
+  if(!SR){ PKR.err = 'Bu brauzer ovozni tanimaydi. Chrome\'da oching yoki pastda yozib yuboring.'; pkrDrawTop(); return; }
+  pkrMicStop(); const r = PKR.rec = new SR(); r.lang = PKR_LANGS[PKR.lang].loc; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false; PKR.live = ''; let fin = '';
+  r.onresult = e=>{ let t = ''; fin = ''; for(let i=0;i<e.results.length;i++){ t += e.results[i][0].transcript; if(e.results[i].isFinal) fin += e.results[i][0].transcript; } PKR.live = t; pkrDrawTop(); };
+  r.onerror = e=>{ if(['not-allowed','service-not-allowed'].includes(e.error)) PKR.err = 'Mikrofonga ruxsat berilmagan. Brauzer sozlamasidan ruxsat bering.'; else if(e.error==='network') PKR.err = 'Internet sust, qayta urinib ko\'ring.'; };
+  r.onend = ()=>{ if(PKR.rec!==r) return; PKR.rec = null; const t = (fin||PKR.live).trim(); PKR.live = ''; pkrMode(''); if(t){ PKR.usedMic = true; pkrSend(t, true); } };
+  try{ r.start(); pkrMode('listening'); }catch(e){ PKR.rec = null; }
+}
+async function pkrSend(text, viaMic){
+  text = String(text||'').trim(); if(!text || PKR.busy) return; pkrUnlock(); pkrHush(); pkrMicStop();
+  const hist = PKR.hist.map(m=>({role:m.role, content:m.content})), me = {role:'user', content:text}; PKR.hist.push(me); Object.assign(PKR, {busy:true, err:'', hintOpen:false}); pkrMode('thinking'); pkrDraw();
+  let d = null; try{ const r = await fetch('/api/chat', {method:'POST', headers:authHeaders(), body:JSON.stringify({message:text, history:hist, language:PKR.lang, level:PKR.level, topic:PKR.topic})}); d = await r.json(); }catch(e){ d = {error:'Internet bilan aloqa uzildi, qayta yuboring.'}; }
+  PKR.busy = false; if(d.left!=null) PKR.left = d.left; if(!PKR.on) return;
+  if(d.error){ PKR.hist.pop(); PKR.err = d.error; pkrMode(''); pkrDraw(); const f = PKR.el.querySelector('.pkr-form input'); if(f) f.value = text; return; }
+  me.mistakes = d.mistakes||[]; PKR.hist.push({role:'assistant', content:d.reply||'...', uz:d.uz||'', hint:d.hint||''}); if(d.tts!=null && PKR.tts!==false) PKR.tts = !!d.tts; pkrMode(''); pkrDraw(); pkrSay(d.reply||'', !!viaMic);
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+.pkr{display:grid;grid-template-columns:minmax(300px,520px) minmax(280px,1fr);gap:18px;align-items:start;max-width:1120px;scroll-margin-top:70px}
+.pkr-stage{position:relative;aspect-ratio:4/5;border-radius:24px;overflow:hidden;background:#1a110b;isolation:isolate;box-shadow:0 18px 50px rgba(30,14,50,.35)}
+.pkr-cv,.pkr-fb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pkr-stage::after{content:"";position:absolute;inset:0;border-radius:24px;box-shadow:inset 0 0 0 0 transparent;transition:box-shadow .3s;pointer-events:none}
+.pkr[data-mode=listening] .pkr-stage::after{box-shadow:inset 0 0 0 5px #6fc7ff}.pkr[data-mode=speaking] .pkr-stage::after{box-shadow:inset 0 0 0 5px #ffb27a}
+.pkr-top{position:absolute;inset:14px 14px auto;display:flex;justify-content:space-between;z-index:2;gap:8px}
+.pkr-chip{background:rgba(22,12,10,.62);color:#fff;border-radius:99px;padding:7px 14px;font-size:14px;font-weight:600}.pkr-chip.dim{font-weight:500}
+.pkr-shade{position:absolute;inset:52% 0 0;background:linear-gradient(transparent,rgba(16,8,6,.88) 62%);z-index:1;opacity:0;transition:opacity .4s}.pkr:has(.pkr-mic) .pkr-shade{opacity:1}
+.pkr-cap{position:absolute;left:18px;right:18px;bottom:112px;z-index:2;color:#fff;text-align:center;font-size:19px;line-height:1.4;max-height:34%;overflow:auto}
+.pkr-cap b{font-weight:600;display:block;text-wrap:balance}.pkr-cap i{display:block;font-style:normal;font-size:15px;color:#ffd9b8;margin-top:4px}.pkr-cap .err{color:#ffc1b8}
+.pkr-ctl{position:absolute;left:0;right:0;bottom:20px;z-index:2;display:flex;align-items:center;justify-content:center;gap:16px}
+.pkr-b{min-width:96px;min-height:44px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;border-radius:99px;padding:0 14px;font:600 14px/1 inherit;font-family:inherit;cursor:pointer}.pkr-b.on{background:#ffb27a;color:#2a140c;border-color:#ffb27a}.pkr-b:disabled{opacity:.45}
+.pkr-mic{width:76px;height:76px;border-radius:50%;border:0;background:#ffb27a;color:#2a140c;cursor:pointer;display:grid;place-items:center;flex:none}.pkr-mic svg{width:34px;height:34px;fill:currentColor}.pkr-mic.listening{background:#6fc7ff;animation:pkrP 1.2s ease-out infinite}.pkr-mic:disabled{opacity:.5}
+.pkr-mic:focus-visible,.pkr-b:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@keyframes pkrP{0%{box-shadow:0 0 0 0 rgba(111,199,255,.6)}100%{box-shadow:0 0 0 26px rgba(111,199,255,0)}}
+.pkr-row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}.pkr-go{width:100%;min-height:48px}.pkr-note{font-size:13px;color:var(--text-dim);margin:12px 0 0;line-height:1.5}
+.pkr-log{max-height:min(52vh,470px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.pkr-m{align-self:flex-start;max-width:86%;background:#f1edf6;color:#22163f;border-radius:16px 16px 16px 5px;padding:10px 14px;line-height:1.5}.pkr-m.me{align-self:flex-end;background:#ffd3ad;border-radius:16px 16px 5px 16px}.pkr-m i{display:block;font-style:normal;font-size:13.5px;color:#6a5a86;margin-top:3px}
+.pkr-fix{align-self:flex-end;max-width:92%;background:#fff6dd;color:#33270a;border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.5}.pkr-fix div+div{margin-top:8px}.pkr-fix s{color:#a3201a}.pkr-fix b{color:#14602f}.pkr-ok{align-self:flex-end;font-size:13px;font-weight:600;color:#14602f;background:#cdeed8;border-radius:99px;padding:3px 12px}
+.pkr-hint{margin:12px 0}.pkr-tip{background:#e8f4ff;color:#12314d;border-radius:12px;padding:10px 14px;line-height:1.5}
+.pkr-form{display:flex;gap:8px}.pkr-form input{flex:1;min-width:0}.pkr-opts{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px;font-size:14px}.pkr-opts label{display:flex;gap:7px;align-items:center;margin:0;cursor:pointer}.pkr-opts input{width:auto}
+.pkr-sum{margin-bottom:14px}.pkr-sum .pkr-fix{max-width:none}
+.pkr-m.wait{display:flex;gap:5px}.pkr-m.wait span{width:7px;height:7px;border-radius:50%;background:#8b7aa8;animation:pkrD 1s infinite alternate}.pkr-m.wait span:nth-child(2){animation-delay:.2s}.pkr-m.wait span:nth-child(3){animation-delay:.4s}@keyframes pkrD{to{opacity:.25}}
+@media(max-width:860px){.pkr{grid-template-columns:minmax(0,1fr)}.pkr-stage{max-height:76vh;width:100%;margin:auto}.pkr-log{max-height:none}}
+@media(prefers-reduced-motion:reduce){.pkr-mic.listening,.pkr-m.wait span{animation:none}}
+</style>`);
