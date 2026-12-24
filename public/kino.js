@@ -99,12 +99,16 @@ function kinoMountPlayer(vid){
       width:'100%', height:'100%', videoId:vid,
       playerVars:{rel:0, playsinline:1, origin:location.origin},
       events:{
+        onApiChange:()=>kinoNoCaptions(p),
+        onStateChange:(e)=>{ if(e.data===1) kinoNoCaptions(p); },
         onReady:()=>{ if(!box.isConnected) return; kinoPlayer = p; kinoPlayerVid = vid; kinoMsg(''); },
         onError:(e)=>{ kinoMsg([101,150].includes(e.data) ? "Bu videoni boshqa saytda ko'rsatish taqiqlangan. Boshqa rasmiy video tanlang." : "Video ochilmadi. U o'chirilgan yoki havola noto'g'ri bo'lishi mumkin."); }
       }
     });
   });
 }
+/* YouTube subtitri diktantda tayyor javob bo'lib qolmasin (lavha kiritish oynasida qoladi) */
+function kinoNoCaptions(p){ if(!kinoState.edit){ try{ p.setOption('captions','track',{}); }catch(e){} } }
 function kinoMsg(t){ const el = document.getElementById('kn-msg'); if(el) el.textContent = t; }
 function kinoPlayRange(a, b, slow){
   if(!kinoPlayer || !kinoPlayer.seekTo){ kinoMsg('Video hali yuklanmoqda, bir soniya kuting.'); return; }
