@@ -24,9 +24,15 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get(['/kitob1', '/kitob1/:id'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'kitob1.html')));
 app.get(['/kitob2', '/kitob2/:id'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'kitob2.html')));
 
+const AI_FORMAT = `
+
+JAVOB FORMATI: faqat bitta JSON obyekt qaytar, boshqa hech narsa yozma (\`\`\` belgisi ham bo'lmasin):
+{"reply":"...","mistakes":[{"said":"...","fix":"...","why":"..."}]}
+- "reply" — suhbatdoshga javobing, 1-2 qisqa gap, faqat o'rganilayotgan tilda. Oxirida bitta oddiy savol ber.
+- "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.`;
 const SYSTEM_PROMPTS = {
-  ru: (level) => `Sen — rus tilini mashq qilish uchun do'stona suhbatdoshsan. Suhbatdoshingning darajasi ${level} (CEFR shkalasi bo'yicha). FAQAT rus tilida gaplash, ${level} darajasiga mos so'z boyligi va grammatikadan foydalan. Javoblaringni qisqa tut (2-3 gap). Jiddiy xatolarni muloyimlik bilan tuzat, lekin ortiqcha tanqid qilma. Iliq va rag'batlantiruvchi bo'l.`,
-  en: (level) => `You are a friendly conversation partner for English practice. Your partner's level is ${level} (CEFR scale). Speak ONLY in English, using vocabulary and grammar appropriate for ${level} level. Keep your responses short (2-3 sentences). Gently correct serious mistakes, but don't be overly critical. Be warm and encouraging.`
+  ru: (level) => `Sen "Pushkin" — rus tilini o'rgatayotgan do'stona suhbatdoshsan (Akademiya Pushkina o'quv markazi). Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT rus tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan. Iliq va rag'batlantiruvchi bo'l.` + AI_FORMAT,
+  en: (level) => `Sen "Pushkin" — ingliz tilini mashq qilish uchun do'stona suhbatdoshsan. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan. Iliq va rag'batlantiruvchi bo'l.` + AI_FORMAT
 };
 
 
@@ -234,8 +240,27 @@ app.post('/api/daily/end', async (req, res) => {
   catch (e) { res.status(502).json({ ok: false, error: "Daily.co ga ulanib bo'lmadi." }); }
 });
 
+const aiUse = new Map();
+const AI_DAILY = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 30);
+function aiDay(){ return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); }
+async function aiWho(req, res) {
+  if (!dbp.ENABLED) { res.status(503).json({ error: 'Server sozlanmagan.' }); return null; }
+  let ctx = null;
+  try { ctx = await dbp.ctxFromReq(req); } catch (e) { res.status(503).json({ error: 'Vaqtincha xatolik, qayta urinib ko\'ring.' }); return null; }
+  if (!ctx) { res.status(401).json({ error: 'Kirish kerak.' }); return null; }
+  if (ctx.role === 'student' && !ctx.ai) { res.status(403).json({ error: 'AI suhbat sizga hali ochilmagan. Administratorga murojaat qiling.' }); return null; }
+  const limit = ctx.role === 'student' ? AI_DAILY : 300;
+  const key = ctx.uid + '|' + aiDay();
+  return { ctx, limit, key, used: aiUse.get(key) || 0 };
+}
+app.get('/api/chat/quota', async (req, res) => {
+  const w = await aiWho(req, res); if (!w) return;
+  res.json({ left: Math.max(0, w.limit - w.used), limit: w.limit });
+});
 app.post('/api/chat', async (req, res) => {
   try {
+    const w = await aiWho(req, res); if (!w) return;
+    if (w.used >= w.limit) return res.status(429).json({ error: 'Bugungi limit tugadi (' + w.limit + ' ta xabar). Ertaga davom ettirasiz.', left: 0 });
     const { message, history, language, level } = req.body || {};
     if (!message || !language || !level) {
       return res.status(400).json({ error: 'Missing fields' });
@@ -244,10 +269,14 @@ app.post('/api/chat', async (req, res) => {
       return res.status(500).json({ error: 'API kalit sozlanmagan (ANTHROPIC_API_KEY topilmadi)' });
     }
     const promptFn = SYSTEM_PROMPTS[language] || SYSTEM_PROMPTS.en;
-    const systemPrompt = promptFn(level);
-    const trimmedHistory = Array.isArray(history) ? history.slice(-10) : [];
+    const systemPrompt = promptFn(String(level).slice(0, 3));
+    const trimmedHistory = (Array.isArray(history) ? history.slice(-10) : [])
+      .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .map(m => ({ role: m.role, content: m.content.slice(0, 600) }));
     const messages = trimmedHistory.concat([{ role: 'user', content: String(message).slice(0, 1000) }]);
 
+    aiUse.set(w.key, w.used + 1);
+    if (aiUse.size > 5000) { const today = aiDay(); for (const k of aiUse.keys()) if (!k.endsWith(today)) aiUse.delete(k); }
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -257,7 +286,7 @@ app.post('/api/chat', async (req, res) => {
       },
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
-        max_tokens: 220,
+        max_tokens: 500,
         system: systemPrompt,
         messages
       })
@@ -265,14 +294,52 @@ app.post('/api/chat', async (req, res) => {
     const data = await response.json();
     if (data.error) {
       console.error('Anthropic API error:', data.error);
+      aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1));
       return res.status(500).json({ error: 'AI xizmatida xatolik yuz berdi.' });
     }
-    const reply = (data.content && data.content[0] && data.content[0].text) || '';
-    res.json({ reply });
+    const raw = (data.content && data.content[0] && data.content[0].text) || '';
+    let reply = raw, mistakes = [];
+    try {
+      const m = raw.match(/\{[\s\S]*\}/);
+      const j = JSON.parse(m ? m[0] : raw);
+      if (j && typeof j.reply === 'string') reply = j.reply;
+      if (Array.isArray(j.mistakes)) mistakes = j.mistakes.filter(x => x && x.said && x.fix && x.why).slice(0, 3)
+        .map(x => ({ said: String(x.said).slice(0, 200), fix: String(x.fix).slice(0, 200), why: String(x.why).slice(0, 400) }));
+    } catch (e) { reply = raw.replace(/[{}"]|reply\s*:/g, '').trim() || raw; }
+    res.json({ reply: reply.slice(0, 600), mistakes, tts: !!process.env.ELEVEN_API_KEY, left: Math.max(0, w.limit - (w.used + 1)) });
   } catch (e) {
     console.error('Chat proxy error:', e);
     res.status(500).json({ error: 'Server xatoligi.' });
   }
+});
+
+// ElevenLabs TTS (kalit faqat serverda). Kunlik belgi chegarasi har bir foydalanuvchiga.
+const ttsUse = new Map();
+const TTS_DAILY_CHARS = Math.max(500, Number(process.env.TTS_DAILY_CHARS) || 6000);
+app.post('/api/tts', async (req, res) => {
+  try {
+    if (!process.env.ELEVEN_API_KEY || !process.env.ELEVEN_VOICE_ID) return res.status(503).json({ error: 'Ovoz sozlanmagan.' });
+    const w = await aiWho(req, res); if (!w) return;
+    const text = String((req.body && req.body.text) || '').trim().slice(0, 600);
+    if (!text) return res.status(400).json({ error: 'Matn kerak.' });
+    const used = ttsUse.get(w.key) || 0;
+    if (used + text.length > TTS_DAILY_CHARS * (w.ctx.role === 'student' ? 1 : 3)) return res.status(429).json({ error: 'Ovoz limiti tugadi.' });
+    ttsUse.set(w.key, used + text.length);
+    if (ttsUse.size > 5000) { const today = aiDay(); for (const k of ttsUse.keys()) if (!k.endsWith(today)) ttsUse.delete(k); }
+    const lang = String((req.body && req.body.lang) || 'ru').slice(0, 2);
+    const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(process.env.ELEVEN_VOICE_ID) + '?output_format=mp3_44100_64', {
+      method: 'POST',
+      headers: { 'xi-api-key': process.env.ELEVEN_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text, model_id: process.env.ELEVEN_MODEL || 'eleven_flash_v2_5', language_code: lang, voice_settings: { stability: 0.5, similarity_boost: 0.75 } })
+    });
+    if (!r.ok) {
+      ttsUse.set(w.key, Math.max(0, (ttsUse.get(w.key) || 0) - text.length));
+      console.error('ElevenLabs error', r.status, (await r.text()).slice(0, 200));
+      return res.status(502).json({ error: 'Ovoz xizmatida xatolik.' });
+    }
+    res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch (e) { console.error('tts error', e); res.status(500).json({ error: 'Server xatoligi.' }); }
 });
 
 app.post('/api/extract-text', upload.single('file'), async (req, res) => {

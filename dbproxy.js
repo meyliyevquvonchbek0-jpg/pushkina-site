@@ -46,10 +46,12 @@ async function loadCtx(uid) {
     if (u && u.status !== 'pending') {
       ctx = { uid: String(u.id), role: u.role, user: u, sid: null, tid: null, online: true };
       if (u.role === 'student') {
-        const { data, error } = await sc.from('students').select('id,online_approved').eq('user_id', u.id).limit(1);
+        const { data, error } = await sc.from('students').select('*').eq('user_id', u.id).limit(1);
         if (error) throw error;
         ctx.sid = data && data[0] ? data[0].id : null;
         ctx.online = !!(data && data[0] && data[0].online_approved);
+        ctx.ai = !!(data && data[0] && data[0].ai_enabled);
+        ctx.kino = !!(data && data[0] && data[0].kino_enabled);
       } else if (u.role === 'teacher') {
         const { data, error } = await sc.from('teachers').select('id').eq('user_id', u.id).limit(1);
         if (error) throw error;
@@ -79,9 +81,9 @@ const ALL_TABLES = ['users', 'teachers', 'students', 'schedule', 'attendance', '
   'ratings', 'settings', 'tests', 'test_questions', 'test_attempts', 'homework', 'homework_status', 'rewards', 'reward_requests',
   'reviews', 'daily_totals', 'nazorat_scores', 'teacher_checkins', 'flashcard_sets', 'teacher_ratings', 'daily_words',
   'bot_questions', 'video_progress', 'teacher_payouts', 'practice_items', 'leads', 'wheel_questions',
-  'vocab_progress', 'vocab_daily', 'topic_results'];
+  'vocab_progress', 'vocab_daily', 'topic_results', 'film_clips', 'film_results'];
 const STUDENT_OWN_RW = ['test_attempts', 'homework_status', 'reward_requests', 'video_progress', 'teacher_ratings', 'ratings',
-  'vocab_progress', 'vocab_daily', 'topic_results'];
+  'vocab_progress', 'vocab_daily', 'topic_results', 'film_results'];
 const STUDENT_OWN_RO = ['attendance', 'payments', 'nazorat_scores'];
 const OPEN_READ = ['schedule', 'videos', 'materials', 'announcements', 'settings', 'tests', 'test_questions', 'homework',
   'rewards', 'reviews', 'daily_totals', 'flashcard_sets', 'daily_words', 'practice_items', 'wheel_questions'];
@@ -195,6 +197,8 @@ async function policy(ctx, table, op, filters, payload) {
       return P;
     }
     if (ADMIN_ONLY_WRITE.includes(table)) return DENY();
+    if (table === 'students' && op !== 'select' && op !== 'delete') P.omitCols = ['ai_enabled', 'kino_enabled'];
+    if (table === 'film_clips' && op === 'delete') return DENY();
     if (table === 'payments' && op === 'delete') return DENY();
     if (table === 'videos' && op === 'delete') return DENY();
     if (table === 'videos') { if (op === 'insert') P.rowSet = { opened: false }; else P.omitCols = ['opened']; return P; }
@@ -221,6 +225,9 @@ async function policy(ctx, table, op, filters, payload) {
 
   if (role === 'student') {
     const sid = ctx.sid;
+    if ((table === 'film_clips' || table === 'film_results') && !ctx.kino) return op === 'select' ? { emptyRead: true } : DENY();
+    if (table === 'film_results' && op === 'delete') return DENY();
+    if (table === 'film_clips' && op === 'select') return P;
     if (op === 'select') {
       if (!ctx.online) {
         if (table === 'videos') return { emptyRead: true };
