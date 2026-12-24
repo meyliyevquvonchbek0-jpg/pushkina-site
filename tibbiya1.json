@@ -1,0 +1,143 @@
+{
+ "01": {
+  "ru": "Терапе́вт",
+  "uz": "Rod: он, она́, оно́",
+  "1": {
+   "title": "Tinglang va takrorlang",
+   "src": "https://elevenlabsusercontent.com/database/workspace/4203071c468f4f2fa1eaae155f401535/content_generation/es7xWLgzat9FqjzjOOkQ/LmfmdkZUaMSzoVXfGKEc/content.mp3?Expires=1798225200&KeyName=assets-cdn-key-1&Signature=xa6qyYx727UMt63oI1V_lS0oa_Q=",
+   "groups": [
+    {
+     "t": "он",
+     "w": [
+      [
+       "врач",
+       "shifokor"
+      ],
+      [
+       "терапе́вт",
+       "terapevt"
+      ],
+      [
+       "пацие́нт",
+       "bemor"
+      ],
+      [
+       "кабине́т",
+       "xona, kabinet"
+      ],
+      [
+       "термо́метр",
+       "termometr"
+      ],
+      [
+       "стетоско́п",
+       "stetoskop"
+      ],
+      [
+       "тоно́метр",
+       "bosim o‘lchagich"
+      ],
+      [
+       "реце́пт",
+       "retsept"
+      ],
+      [
+       "живо́т",
+       "qorin"
+      ]
+     ]
+    },
+    {
+     "t": "она́",
+     "w": [
+      [
+       "больни́ца",
+       "kasalxona"
+      ],
+      [
+       "поликли́ника",
+       "poliklinika"
+      ],
+      [
+       "медсестра́",
+       "hamshira"
+      ],
+      [
+       "ка́рта",
+       "tibbiy karta"
+      ],
+      [
+       "температу́ра",
+       "harorat"
+      ],
+      [
+       "табле́тка",
+       "tabletka"
+      ],
+      [
+       "голова́",
+       "bosh"
+      ],
+      [
+       "рука́",
+       "qo‘l"
+      ]
+     ]
+    },
+    {
+     "t": "оно́",
+     "w": [
+      [
+       "лека́рство",
+       "dori"
+      ],
+      [
+       "го́рло",
+       "tomoq"
+      ],
+      [
+       "се́рдце",
+       "yurak"
+      ],
+      [
+       "у́хо",
+       "quloq"
+      ],
+      [
+       "плечо́",
+       "yelka"
+      ],
+      [
+       "коле́но",
+       "tizza"
+      ],
+      [
+       "давле́ние",
+       "qon bosimi"
+      ],
+      [
+       "направле́ние",
+       "yo‘llanma"
+      ]
+     ]
+    }
+   ],
+   "text": [
+    "Э́то больни́ца. Вот врач. Он здесь.",
+    "Вот медсестра́. Она́ там. Э́то пацие́нт.",
+    "— Где термо́метр? — Вот он.",
+    "— Где табле́тка? — Вот она́.",
+    "— Где лека́рство? — Оно́ там."
+   ]
+  },
+  "2": {
+   "title": "Audio test",
+   "src": "https://elevenlabsusercontent.com/database/workspace/4203071c468f4f2fa1eaae155f401535/content_generation/MrsQP4v64omMMdXSfaNu/xwVs9iFPUlZwtBuGet7S/content.mp3?Expires=1798225200&KeyName=assets-cdn-key-1&Signature=nDWjxwWOm_uy3qLLQtShKKlzmFg=",
+   "parts": [
+    "Gapni eshiting va rasm harfini yozing.",
+    "So‘zni eshiting: он, она́ yoki оно́? Belgilang.",
+    "Matnni eshiting: to‘g‘ri (П) yoki noto‘g‘ri (Л)?"
+   ]
+  }
+ }
+}

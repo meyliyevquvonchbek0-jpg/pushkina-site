@@ -609,4 +609,7 @@ app.get(/^\/audio\/tibbiy\/(\d\d-[123])\.mp3$/, async (req, res) => {
   res.status(404).send('audio topilmadi');
 });
 
+// Tibbiy rus tili A1 (24 mavzu) QR audio
+try { require('./tibbiya1')(app, k1sc, SB_URL); } catch (e) { console.log('tibbiya1 xato:', e.message); }
+
 app.listen(PORT, () => console.log(`Pushkina site running on port ${PORT}`));
