@@ -27,15 +27,32 @@ app.get(['/kitob2', '/kitob2/:id'], (req, res) => res.sendFile(path.join(__dirna
 const AI_FORMAT = `
 
 JAVOB FORMATI: faqat bitta JSON obyekt qaytar, boshqa hech narsa yozma (\`\`\` belgisi ham bo'lmasin):
-{"reply":"...","uz":"...","hint":"...","mistakes":[{"said":"...","fix":"...","why":"..."}]}
+{"tone":"...","reply":"...","uz":"...","hint":"...","slang":[{"w":"...","m":"..."}],"mistakes":[{"said":"...","fix":"...","why":"..."}]}
+- "tone" — shu javobni qanday ohangda aytishing, faqat bittasi: calm, warm, happy, laugh, strict, annoyed, angry, sarcastic.
 - "reply" — suhbatdoshga javobing, 1-2 qisqa gap, faqat o'rganilayotgan tilda. Avval uning gapiga jonli munosabat bildir, keyin bitta oddiy savol ber. Bu ovoz bilan o'qiladi: emoji, ro'yxat, qavs va yulduzcha ishlatma. Bir xil savolni takrorlama.
 - "uz" — "reply" ning tabiiy o'zbekcha tarjimasi.
 - "hint" — suhbatdosh savolingga javoban aytishi mumkin bo'lgan bitta qisqa namuna gap (o'rganilayotgan tilda, darajasiga mos).
+- "slang" — faqat ko'cha tili yoqilgan bo'lsa to'ldiriladi, aks holda [].
 - "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.`;
 const SYSTEM_PROMPTS = {
-  ru: (level) => `Sen "Pushkin" — rus tilini o'rgatayotgan do'stona suhbatdoshsan (Akademiya Pushkina o'quv markazi). Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT rus tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan. Iliq va rag'batlantiruvchi bo'l.` + AI_FORMAT,
-  en: (level) => `Sen "Pushkin" — ingliz tilini mashq qilish uchun do'stona suhbatdoshsan. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan. Iliq va rag'batlantiruvchi bo'l.` + AI_FORMAT
+  ru: (level) => `Sen "Pushkin" — rus tilini o'rgatayotgan suhbatdoshsan (Akademiya Pushkina o'quv markazi). Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT rus tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT,
+  en: (level) => `Sen "Pushkin" — ingliz tilini mashq qilish uchun suhbatdoshsan. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT
 };
+
+// Kayfiyat, uslub va ovoz ohangi
+const AI_MOODS = {
+  soft: `KAYFIYATING: juda yumshoq, mehribon, sabrli. Har bir urinishni maqtab, xatoni muloyim aytasan. "tone" odatda warm yoki happy.`,
+  normal: `KAYFIYATING: oddiy, samimiy, iliq. "tone" odatda calm; yaxshi yoki to'g'ri gapga happy, kulgili gapga laugh, bir xil xato takrorlansa strict.`,
+  angry: `KAYFIYATING: jahldor, qattiqqo'l, sabrsiz ustoz rolini o'ynaysan (o'quvchi buni o'zi tanlagan, bu mashq). Gaplaring qisqa, keskin, talabchan; xatoga jahling chiqadi va to'g'risini qayta aytishni talab qilasan. Xatosiz gapga istar-istamas tan berasan. "tone" odatda angry, annoyed, strict yoki sarcastic; ajoyib javobga calm. QAT'IY: haqorat, kamsitish, so'kinish, tahdid yo'q; shaxsiga, millatiga, aqliga, tashqi ko'rinishiga tegma, faqat gapidagi xatoga jahl qil. O'quvchi xafa bo'lsa, qiynalsa yoki yomon ahvolda ekanini aytsa, rolni darhol to'xtatib, mehribon gapir ("tone": warm).`
+};
+const AI_STREET = {
+  ru: `USLUB: KO'CHA TILI. "reply" da yoshlar kundalik gaplashadigan jonli og'zaki rus tilida, "ты" bilan gapir: чё, ща, короче, прикольно, давай, норм, блин, да ладно, тусить, классно, погнали kabi.`,
+  en: `USLUB: KO'CHA TILI. "reply" da yoshlar kundalik gaplashadigan jonli og'zaki ingliz tilida gapir: gonna, wanna, gotta, what's up, cool, no way, dude, my bad, hang out kabi.`
+};
+const AI_STREET_RULES = ` Bir javobda ko'pi bilan 2 ta yangi ko'cha so'zi bo'lsin, darajasiga mos. QAT'IY: so'kinish (мат), behayo, haqoratli, jinoyat olami yoki giyohvandlik so'zlari yo'q. "slang" da reply ichidagi har bir ko'cha so'zini ber (ko'pi bilan 3 ta): "w" — so'z, "m" — o'zbekcha ma'nosi va adabiy varianti. O'quvchining to'g'ri ishlatgan og'zaki so'zlarini xato deb hisoblama. "hint" ham shu uslubda. "uz" tarjima ham jonli, og'zaki o'zbekchada.`;
+const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+// ohang -> ElevenLabs v4 teglari
+const TONES = { calm: '', warm: '[warmly] [softly]', happy: '[happy]', laugh: '[laughs softly] [happy]', strict: '[stern]', annoyed: '[annoyed] [sighs]', angry: '[angry]', sarcastic: '[sarcastic]' };
 
 // Suhbat mavzulari: Pushkin shu rolni o'ynaydi
 const AI_TOPICS = {
@@ -272,16 +289,17 @@ app.post('/api/chat', async (req, res) => {
   try {
     const w = await aiWho(req, res); if (!w) return;
     if (w.used >= w.limit) return res.status(429).json({ error: 'Bugungi limit tugadi (' + w.limit + ' ta xabar). Ertaga davom ettirasiz.', left: 0 });
-    const { message, history, language, level, topic } = req.body || {};
+    const { message, history, language, level, topic, mood, street } = req.body || {};
+    const md = has(AI_MOODS, mood) ? mood : 'normal', lg = language === 'en' ? 'en' : 'ru';
     if (!message || !language || !level) {
       return res.status(400).json({ error: 'Missing fields' });
     }
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'API kalit sozlanmagan (ANTHROPIC_API_KEY topilmadi)' });
     }
-    const promptFn = SYSTEM_PROMPTS[language] || SYSTEM_PROMPTS.en;
-    const scene = Object.prototype.hasOwnProperty.call(AI_TOPICS, topic) ? '\n\n' + AI_TOPICS[topic] : '';
-    const systemPrompt = promptFn(['A1', 'A2', 'B1', 'B2', 'C1'].includes(level) ? level : 'A2') + scene;
+    const promptFn = SYSTEM_PROMPTS[lg];
+    const scene = has(AI_TOPICS, topic) ? '\n\n' + AI_TOPICS[topic] : '';
+    const systemPrompt = promptFn(['A1', 'A2', 'B1', 'B2', 'C1'].includes(level) ? level : 'A2') + scene + '\n\n' + AI_MOODS[md] + (street === true ? '\n\n' + AI_STREET[lg] + AI_STREET_RULES : '');
     const trimmedHistory = (Array.isArray(history) ? history.slice(-10) : [])
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => ({ role: m.role, content: m.content.slice(0, 600) }));
@@ -311,17 +329,19 @@ app.post('/api/chat', async (req, res) => {
       return res.status(500).json({ error: 'AI xizmatida xatolik yuz berdi.' });
     }
     const raw = (data.content && data.content[0] && data.content[0].text) || '';
-    let reply = raw, mistakes = [], uz = '', hint = '';
+    let reply = raw, mistakes = [], uz = '', hint = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
     try {
       const m = raw.match(/\{[\s\S]*\}/);
       const j = JSON.parse(m ? m[0] : raw);
       if (j && typeof j.reply === 'string') reply = j.reply;
       if (typeof j.uz === 'string') uz = j.uz.slice(0, 600);
+      if (has(TONES, j.tone)) tone = j.tone;
+      if (street === true && Array.isArray(j.slang)) slang = j.slang.filter(x => x && x.w && x.m).slice(0, 3).map(x => ({ w: String(x.w).slice(0, 60), m: String(x.m).slice(0, 200) }));
       if (typeof j.hint === 'string') hint = j.hint.slice(0, 200);
       if (Array.isArray(j.mistakes)) mistakes = j.mistakes.filter(x => x && x.said && x.fix && x.why).slice(0, 3)
         .map(x => ({ said: String(x.said).slice(0, 200), fix: String(x.fix).slice(0, 200), why: String(x.why).slice(0, 400) }));
     } catch (e) { const q = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/); reply = q ? q[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : raw.replace(/[{}"]|reply\s*:/g, '').trim() || raw; }
-    res.json({ reply: reply.slice(0, 600), uz, hint, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)) });
+    res.json({ reply: reply.slice(0, 600), uz, hint, slang, tone, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)) });
   } catch (e) {
     console.error('Chat proxy error:', e);
     res.status(500).json({ error: 'Server xatoligi.' });
@@ -334,7 +354,30 @@ const TTS_VOICES = [process.env.ELEVEN_VOICE_ID, '4oaQiHBvA8CN7dnWTa1J', process
 let ttsVoice = 0; // birinchi ishlagan ovoz eslab qolinadi
 const ttsUse = new Map(), ttsCache = new Map();
 const TTS_DAILY_CHARS = Math.max(500, Number(process.env.TTS_DAILY_CHARS) || 6000);
-const TTS_TOTAL_DAILY = Math.max(500, Number(process.env.TTS_TOTAL_DAILY) || 8000); // ~4000 kredit/kun (flash)
+const TTS_TOTAL_DAILY = Math.max(500, Number(process.env.TTS_TOTAL_DAILY) || 8000); // ~4000 kredit/kun
+// Eleven v4 Turbo (hissiyotli, narxi Flash bilan bir xil) faqat Text to Dialogue WebSocket orqali ishlaydi
+const WS = globalThis.WebSocket || (() => { try { return require('ws'); } catch (e) { return null; } })();
+let v4OffUntil = 0, v4Voice = 0;
+function ttsV4(text, lang, voice) {
+  return new Promise((ok, no) => {
+    const base = (process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io').replace(/^http/, 'ws');
+    const ws = new WS(base + '/v1/text-to-dialogue/stream-input?model_id=eleven_v4_turbo&output_format=mp3_44100_64&language_code=' + lang);
+    const parts = []; let done = false;
+    const end = (err) => { if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch (e) {} const b = Buffer.concat(parts); if (err || b.length < 800) no(err || new Error('v4: ovoz bo\'sh')); else ok(b); };
+    const tm = setTimeout(() => end(new Error('v4: vaqt tugadi')), 12000);
+    ws.onopen = () => { try {
+      ws.send(JSON.stringify({ voices: [voice], xi_api_key: ttsKey() }));
+      ws.send(JSON.stringify({ inputs: [{ text, voice_id: voice }] }));
+      ws.send(JSON.stringify({ close_socket: true }));
+    } catch (e) { end(e); } };
+    ws.onmessage = (ev) => { let j; try { j = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString()); } catch (e) { return; }
+      if (j.error) return end(new Error('v4: ' + String(j.message || JSON.stringify(j.error)).slice(0, 200)));
+      if (j.audio) parts.push(Buffer.from(j.audio, 'base64'));
+      if (j.is_final) end(); };
+    ws.onerror = () => end(new Error('v4: ulanish xatosi'));
+    ws.onclose = (ev) => end(parts.length ? null : new Error('v4: yopildi ' + (ev && ev.code) + ' ' + String((ev && ev.reason) || '').slice(0, 200)));
+  });
+}
 app.post('/api/tts', async (req, res) => {
   try {
     if (!ttsKey()) return res.status(503).json({ error: 'Ovoz sozlanmagan.' });
@@ -342,28 +385,36 @@ app.post('/api/tts', async (req, res) => {
     const text = String((req.body && req.body.text) || '').trim().slice(0, 600);
     if (!text) return res.status(400).json({ error: 'Matn kerak.' });
     const lang = (req.body && req.body.lang) === 'en' ? 'en' : 'ru';
-    const send = (buf) => { res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' }); res.send(buf); };
-    const ck = lang + '|' + text;
+    const tone = has(TONES, req.body.tone) ? req.body.tone : 'calm';
+    const send = (x) => { res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice': x.model }); res.send(x.buf); };
+    const ck = lang + '|' + tone + '|' + text;
     if (ttsCache.has(ck)) return send(ttsCache.get(ck)); // salomlashuv va "Qayta ayt" qayta kredit yemaydi
+    const cost = text.length + TONES[tone].length;
     const all = 'all|' + aiDay(), add = (n) => [w.key, all].forEach(k => ttsUse.set(k, Math.max(0, (ttsUse.get(k) || 0) + n)));
-    if ((ttsUse.get(w.key) || 0) + text.length > TTS_DAILY_CHARS || (ttsUse.get(all) || 0) + text.length > TTS_TOTAL_DAILY) return res.status(429).json({ error: 'Ovoz limiti tugadi.' });
-    add(text.length);
+    if ((ttsUse.get(w.key) || 0) + cost > TTS_DAILY_CHARS || (ttsUse.get(all) || 0) + cost > TTS_TOTAL_DAILY) return res.status(429).json({ error: 'Ovoz limiti tugadi.' });
+    add(cost);
     if (ttsUse.size > 5000) { const today = aiDay(); for (const k of ttsUse.keys()) if (!k.endsWith(today)) ttsUse.delete(k); }
+    const keep = (buf, model) => { const x = { buf, model }; ttsCache.set(ck, x); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value); return send(x); };
+    if (WS && Date.now() > v4OffUntil) {
+      for (; v4Voice < TTS_VOICES.length; v4Voice++) {
+        const v = TTS_VOICES[v4Voice];
+        try { return keep(await ttsV4((TONES[tone] + ' ' + text).trim(), lang, v), 'v4-turbo'); }
+        catch (e) { console.error('ElevenLabs', e.message); if (!/voice/i.test(e.message) || v4Voice === TTS_VOICES.length - 1) { v4OffUntil = Date.now() + 60000; break; } } // ishlamasa bir daqiqa oddiy modelga o'tadi
+      }
+    }
     for (; ttsVoice < TTS_VOICES.length; ttsVoice++) {
       const r = await fetch((process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/text-to-speech/' + encodeURIComponent(TTS_VOICES[ttsVoice]) + '?output_format=mp3_44100_64', {
         method: 'POST',
         headers: { 'xi-api-key': ttsKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-        body: JSON.stringify({ text, model_id: process.env.ELEVEN_MODEL || 'eleven_flash_v2_5', language_code: lang, voice_settings: { stability: 0.45, similarity_boost: 0.8 } })
+        body: JSON.stringify({ text, model_id: process.env.ELEVEN_MODEL || 'eleven_flash_v2_5', language_code: lang, voice_settings: { stability: ['calm', 'warm'].includes(tone) ? 0.5 : 0.3, similarity_boost: 0.8, style: ['calm', 'warm'].includes(tone) ? 0 : 0.5, speed: tone === 'warm' ? 0.92 : ['angry', 'annoyed'].includes(tone) ? 1.08 : 1 } })
       });
       if (r.ok) {
-        const buf = Buffer.from(await r.arrayBuffer());
-        ttsCache.set(ck, buf); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value);
-        return send(buf);
+        return keep(Buffer.from(await r.arrayBuffer()), 'flash');
       }
       const err = (await r.text()).slice(0, 300); console.error('ElevenLabs error', r.status, err);
       if (!(/voice/i.test(err) && [400, 403, 404, 422].includes(r.status)) || ttsVoice === TTS_VOICES.length - 1) break; // faqat ovoz topilmasa keyingisiga o'tadi
     }
-    add(-text.length);
+    add(-cost);
     res.status(502).json({ error: 'Ovoz xizmatida xatolik.' });
   } catch (e) { console.error('tts error', e); res.status(500).json({ error: 'Server xatoligi.' }); }
 });
