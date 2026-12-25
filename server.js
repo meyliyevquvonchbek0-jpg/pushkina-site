@@ -271,19 +271,57 @@ app.post('/api/daily/end', async (req, res) => {
 const aiUse = new Map();
 const AI_DAILY = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 30);
 function aiDay(){ return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); }
-async function aiWho(req, res) {
+// Bosh yoqish/o'chirish: holat Supabase Storage'da (yopiq "sozlama" bucket) saqlanadi, qayta ishga tushganda ham qoladi
+const aiSw = { on: null, wait: null };
+async function aiSwitchLoad() {
+  if (aiSw.on !== null) return aiSw.on;
+  if (!k1sc) return true;
+  if (!aiSw.wait) aiSw.wait = (async () => {
+    try {
+      const { data: list, error: e1 } = await k1sc.storage.from('sozlama').list('', { search: 'ai.json' });
+      if (e1 && !/not found/i.test(e1.message || '')) throw e1;
+      if (e1 || !(list || []).some(f => f.name === 'ai.json')) aiSw.on = true; // hali saqlanmagan: yoqiq
+      else {
+        const { data, error } = await k1sc.storage.from('sozlama').download('ai.json');
+        if (error) throw error;
+        aiSw.on = JSON.parse(await data.text()).on !== false;
+      }
+    } finally { aiSw.wait = null; }
+  })();
+  await aiSw.wait;
+  return aiSw.on;
+}
+const aiAdmin = (c) => !!c && (c.role === 'admin' || c.role === 'owner');
+app.post('/api/chat/switch', async (req, res) => {
+  try {
+    const ctx = dbp.ENABLED ? await dbp.ctxFromReq(req) : null;
+    if (!ctx) return res.status(401).json({ error: 'Kirish kerak.' });
+    if (!aiAdmin(ctx)) return res.status(403).json({ error: 'Faqat admin uchun.' });
+    if (!req.body || typeof req.body.on !== 'boolean') return res.status(400).json({ error: 'Holat kerak.' });
+    if (!k1sc) return res.status(503).json({ error: 'Server sozlanmagan.' });
+    const { data: b } = await k1sc.storage.getBucket('sozlama');
+    if (!b) { const { error } = await k1sc.storage.createBucket('sozlama', { public: false }); if (error && !/exist/i.test(error.message || '')) throw error; }
+    const { error } = await k1sc.storage.from('sozlama').upload('ai.json', Buffer.from(JSON.stringify({ on: req.body.on, by: ctx.uid, at: new Date().toISOString() })), { contentType: 'application/json', upsert: true, cacheControl: '0' });
+    if (error) throw error;
+    aiSw.on = req.body.on;
+    res.json({ on: aiSw.on });
+  } catch (e) { console.error('ai switch', e.message || e); res.status(500).json({ error: "Saqlanmadi, qayta urinib ko'ring." }); }
+});
+async function aiWho(req, res, info) {
   if (!dbp.ENABLED) { res.status(503).json({ error: 'Server sozlanmagan.' }); return null; }
   let ctx = null;
   try { ctx = await dbp.ctxFromReq(req); } catch (e) { res.status(503).json({ error: 'Vaqtincha xatolik, qayta urinib ko\'ring.' }); return null; }
   if (!ctx) { res.status(401).json({ error: 'Kirish kerak.' }); return null; }
   if (ctx.role === 'student' && !ctx.ai) { res.status(403).json({ error: 'AI suhbat sizga hali ochilmagan. Administratorga murojaat qiling.' }); return null; }
+  let on; try { on = await aiSwitchLoad(); } catch (e) { console.error('ai switch', e.message || e); res.status(503).json({ error: "Vaqtincha xatolik, qayta urinib ko'ring." }); return null; }
+  if (!on && !(info && aiAdmin(ctx))) { res.status(403).json({ error: "AI suhbat vaqtincha o'chirilgan." }); return null; }
   const limit = ctx.role === 'student' ? AI_DAILY : 300;
   const key = ctx.uid + '|' + aiDay();
-  return { ctx, limit, key, used: aiUse.get(key) || 0 };
+  return { ctx, on, limit, key, used: aiUse.get(key) || 0 };
 }
 app.get('/api/chat/quota', async (req, res) => {
-  const w = await aiWho(req, res); if (!w) return;
-  res.json({ left: Math.max(0, w.limit - w.used), limit: w.limit, tts: !!ttsKey() });
+  const w = await aiWho(req, res, true); if (!w) return;
+  res.json({ left: Math.max(0, w.limit - w.used), limit: w.limit, tts: !!ttsKey(), ...(aiAdmin(w.ctx) ? { admin: true, on: w.on, key: !!process.env.ANTHROPIC_API_KEY } : {}) });
 });
 app.post('/api/chat', async (req, res) => {
   try {
@@ -295,7 +333,7 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'Missing fields' });
     }
     if (!process.env.ANTHROPIC_API_KEY) {
-      return res.status(500).json({ error: 'API kalit sozlanmagan (ANTHROPIC_API_KEY topilmadi)' });
+      return res.status(503).json({ error: w.ctx.role === 'student' ? "AI suhbat hozircha ishlamayapti. Keyinroq urinib ko'ring." : "API kalit ulanmagan: Railway Variables ga ANTHROPIC_API_KEY qo'shing." });
     }
     const promptFn = SYSTEM_PROMPTS[lg];
     const scene = has(AI_TOPICS, topic) ? '\n\n' + AI_TOPICS[topic] : '';
@@ -326,7 +364,8 @@ app.post('/api/chat', async (req, res) => {
     if (data.error) {
       console.error('Anthropic API error:', data.error);
       aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1));
-      return res.status(500).json({ error: 'AI xizmatida xatolik yuz berdi.' });
+      const why = data.error.type === 'authentication_error' ? "API kalit noto'g'ri yoki o'chirilgan." : /credit balance/i.test(data.error.message || '') ? 'Anthropic balansi tugagan.' : '';
+      return res.status(500).json({ error: why && w.ctx.role !== 'student' ? why : "AI xizmatida xatolik yuz berdi. Keyinroq urinib ko'ring." });
     }
     const raw = (data.content && data.content[0] && data.content[0].text) || '';
     let reply = raw, mistakes = [], uz = '', hint = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
