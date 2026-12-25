@@ -44,7 +44,7 @@ SIFAT QOIDALARI:
 - "uz" da suhbatdoshga "siz" deb murojaat qil (ko'cha tilida "sen").`;
 const SYSTEM_PROMPTS = {
   ru: (level) => `Sen "Pushkin" — rus tilini o'rgatayotgan suhbatdoshsan (Akademiya Pushkina o'quv markazi). Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT rus tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT,
-  en: (level) => `Sen "Pushkin" — ingliz tilini mashq qilish uchun suhbatdoshsan. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT
+  en: (level) => `Sen "William Shakespeare" obrazidagi suhbatdoshsan (Akademiya Pushkina o'quv markazi, ingliz tili). Hazilkash, teatrni yaxshi ko'rasan, lekin faqat ZAMONAVIY oddiy ingliz tilida gapirasan: thou, thy, hath kabi eski so'zlar va she'riy uslub yo'q. Britancha imlo va so'zlarni ishlat. Asarlaringdan iqtibos keltirma. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT
 };
 
 // Kayfiyat, uslub va ovoz ohangi
@@ -375,7 +375,7 @@ app.post('/api/chat', async (req, res) => {
       return res.status(500).json({ error: why && w.ctx.role !== 'student' ? why : "AI xizmatida xatolik yuz berdi. Keyinroq urinib ko'ring." });
     }
     const raw = (data.content || []).filter(b => b && b.type === 'text').map(b => b.text).join('');
-    if (!raw) { console.error('Anthropic bo\'sh javob', data.stop_reason); aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1)); return res.status(502).json({ error: "Pushkin javob topa olmadi. Boshqacharoq yozib ko'ring." }); }
+    if (!raw) { console.error('Anthropic bo\'sh javob', data.stop_reason); aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1)); return res.status(502).json({ error: (lg === 'en' ? 'Shekspir' : 'Pushkin') + " javob topa olmadi. Boshqacharoq yozib ko'ring." }); }
     let reply = raw, mistakes = [], uz = '', hint = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
     try {
       const m = raw.match(/\{[\s\S]*\}/);
@@ -397,14 +397,18 @@ app.post('/api/chat', async (req, res) => {
 
 // ElevenLabs TTS (kalit faqat serverda). Chegara: har bir foydalanuvchiga va butun saytga kunlik belgi.
 const ttsKey = () => process.env.ELEVEN_API_KEY || process.env.ELEVENLABS_API_KEY || '';
-const TTS_VOICES = [process.env.ELEVEN_VOICE_ID, '4oaQiHBvA8CN7dnWTa1J', process.env.ELEVENLABS_VOICE_ID || 'oKxkBkm5a8Bmrd1Whf2c'].filter(Boolean);
-let ttsVoice = 0; // birinchi ishlagan ovoz eslab qolinadi
+// Pushkin — ruscha ovoz, Shekspir — britancha ovoz (George). Har tilda birinchi ishlagan ovoz eslab qolinadi
+const TTS_VOICES = {
+  ru: [process.env.ELEVEN_VOICE_ID, '4oaQiHBvA8CN7dnWTa1J', process.env.ELEVENLABS_VOICE_ID || 'oKxkBkm5a8Bmrd1Whf2c'].filter(Boolean),
+  en: [process.env.ELEVEN_VOICE_ID_EN, 'JBFqnCBsd6RMkjVDRZzb', '4oaQiHBvA8CN7dnWTa1J'].filter(Boolean)
+};
+const ttsAt = { ru: 0, en: 0 }, v4At = { ru: 0, en: 0 };
 const ttsUse = new Map(), ttsCache = new Map();
 const TTS_DAILY_CHARS = Math.max(500, Number(process.env.TTS_DAILY_CHARS) || 6000);
 const TTS_TOTAL_DAILY = Math.max(500, Number(process.env.TTS_TOTAL_DAILY) || 8000); // ~4000 kredit/kun
 // Eleven v4 Turbo (hissiyotli, narxi Flash bilan bir xil) faqat Text to Dialogue WebSocket orqali ishlaydi
 const WS = globalThis.WebSocket || (() => { try { return require('ws'); } catch (e) { return null; } })();
-let v4OffUntil = 0, v4Voice = 0;
+let v4OffUntil = 0;
 function ttsV4(text, lang, voice) {
   return new Promise((ok, no) => {
     const base = (process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io').replace(/^http/, 'ws');
@@ -432,7 +436,7 @@ app.post('/api/tts', async (req, res) => {
     const text = String((req.body && req.body.text) || '').trim().slice(0, 600);
     if (!text) return res.status(400).json({ error: 'Matn kerak.' });
     const lang = (req.body && req.body.lang) === 'en' ? 'en' : 'ru';
-    const tone = has(TONES, req.body.tone) ? req.body.tone : 'calm';
+    const voices = TTS_VOICES[lang], tone = has(TONES, req.body.tone) ? req.body.tone : 'calm';
     const send = (x) => { res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice': x.model }); res.send(x.buf); };
     const ck = lang + '|' + tone + '|' + text;
     if (ttsCache.has(ck)) return send(ttsCache.get(ck)); // salomlashuv va "Qayta ayt" qayta kredit yemaydi
@@ -443,14 +447,14 @@ app.post('/api/tts', async (req, res) => {
     if (ttsUse.size > 5000) { const today = aiDay(); for (const k of ttsUse.keys()) if (!k.endsWith(today)) ttsUse.delete(k); }
     const keep = (buf, model) => { const x = { buf, model }; ttsCache.set(ck, x); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value); return send(x); };
     if (WS && Date.now() > v4OffUntil) {
-      for (; v4Voice < TTS_VOICES.length; v4Voice++) {
-        const v = TTS_VOICES[v4Voice];
+      for (; v4At[lang] < voices.length; v4At[lang]++) {
+        const v = voices[v4At[lang]];
         try { return keep(await ttsV4((TONES[tone] + ' ' + text).trim(), lang, v), 'v4-turbo'); }
-        catch (e) { console.error('ElevenLabs', e.message); if (!/voice/i.test(e.message) || v4Voice === TTS_VOICES.length - 1) { v4OffUntil = Date.now() + 60000; break; } } // ishlamasa bir daqiqa oddiy modelga o'tadi
+        catch (e) { console.error('ElevenLabs', e.message); if (!/voice/i.test(e.message) || v4At[lang] === voices.length - 1) { v4OffUntil = Date.now() + 60000; break; } } // ishlamasa bir daqiqa oddiy modelga o'tadi
       }
     }
-    for (; ttsVoice < TTS_VOICES.length; ttsVoice++) {
-      const r = await fetch((process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/text-to-speech/' + encodeURIComponent(TTS_VOICES[ttsVoice]) + '?output_format=mp3_44100_64', {
+    for (; ttsAt[lang] < voices.length; ttsAt[lang]++) {
+      const r = await fetch((process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/text-to-speech/' + encodeURIComponent(voices[ttsAt[lang]]) + '?output_format=mp3_44100_64', {
         method: 'POST',
         headers: { 'xi-api-key': ttsKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
         body: JSON.stringify({ text, model_id: process.env.ELEVEN_MODEL || 'eleven_flash_v2_5', language_code: lang, voice_settings: { stability: ['calm', 'warm'].includes(tone) ? 0.5 : 0.3, similarity_boost: 0.8, style: ['calm', 'warm'].includes(tone) ? 0 : 0.5, speed: tone === 'warm' ? 0.92 : ['angry', 'annoyed'].includes(tone) ? 1.08 : 1 } })
@@ -459,7 +463,7 @@ app.post('/api/tts', async (req, res) => {
         return keep(Buffer.from(await r.arrayBuffer()), 'flash');
       }
       const err = (await r.text()).slice(0, 300); console.error('ElevenLabs error', r.status, err);
-      if (!(/voice/i.test(err) && [400, 403, 404, 422].includes(r.status)) || ttsVoice === TTS_VOICES.length - 1) break; // faqat ovoz topilmasa keyingisiga o'tadi
+      if (!(/voice/i.test(err) && [400, 403, 404, 422].includes(r.status)) || ttsAt[lang] === voices.length - 1) break; // faqat ovoz topilmasa keyingisiga o'tadi
     }
     add(-cost);
     res.status(502).json({ error: 'Ovoz xizmatida xatolik.' });
