@@ -809,7 +809,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth/mammoth.browser.min.js"></script>
 <script src="/kino.js?v=113"></script>
-<script src="/pushkin.js?v=116"></script>
+<script src="/pushkin.js?v=118"></script>
 <script>
 /* ============ SUPABASE CONNECTION ============ */
 const SUPABASE_URL = 'https://nyyspriexqbulupofeoo.supabase.co';
@@ -3218,7 +3218,7 @@ const NAV = {
     {id:'requests', label:'So\'rovlar', icon:'✉'},
     {id:'users', label:'Foydalanuvchilar', icon:'●'},
     {id:'settings', label:'Sozlamalar', icon:'⚙'},
-    {id:'ai-chat', label:'AI suhbat (Pushkin)', icon:'🤖'},
+    {id:'ai-chat', label:'AI suhbat', icon:'🤖'},
     {id:'kino', label:'Kino-diktant', icon:'🎬'},
     {id:'translator', label:'Tarjimon', icon:'🌐'}
   ],
@@ -3238,7 +3238,7 @@ const NAV = {
     {id:'games', label:'O\'yinlar', icon:'🎮'},
     {id:'leaderboard', label:'Reyting', icon:'🏆'},
     {id:'live-class', label:'Onlayn dars', icon:'●'},
-    {id:'ai-chat', label:'AI suhbat (Pushkin)', icon:'🤖'},
+    {id:'ai-chat', label:'AI suhbat', icon:'🤖'},
     {id:'kino', label:'Kino-diktant', icon:'🎬'},
     {id:'translator', label:'Tarjimon', icon:'🌐'}
   ],
@@ -3248,7 +3248,7 @@ const NAV = {
     {id:'my-attendance', label:'Davomatim', icon:'✓'},
     {id:'my-ratings', label:'Baholarim', icon:'★'},
     {id:'my-review', label:'Sharh qoldirish', icon:'💬'},
-    {id:'ai-chat', label:'AI suhbat (Pushkin)', icon:'🤖'},
+    {id:'ai-chat', label:'AI suhbat', icon:'🤖'},
     {id:'kino', label:'Kino-diktant', icon:'🎬'},
     {id:'games', label:'O\'yinlar', icon:'🎮'},
     {id:'videos', label:'Video darslar', icon:'▶'},
@@ -3333,6 +3333,7 @@ function renderMain(){
   if(OWNER_TABS.includes(activeTab) && !(realUser()&&realUser().owner && !VIEW_AS) && !(activeTab==='bot-questions' && u.owner)){ activeTab = 'home'; }
   if(tabHiddenFor(u, activeTab)){ activeTab = 'home'; }
   if(onlineOnly(u) && activeTab==='home'){ activeTab = 'videos'; }
+  if(activeTab==='ai-chat' && !aiAllowed(u)){ activeTab = onlineOnly(u) ? 'videos' : 'home'; }
   if(activeTab==='kino' && !kinoAllowed(u)){ activeTab = onlineOnly(u) ? 'videos' : 'home'; }
   if(activeTab==='home') html = renderHome(u);
   else if(activeTab==='teachers') html = renderTeachers();
