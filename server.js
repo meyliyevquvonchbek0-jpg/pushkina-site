@@ -27,11 +27,12 @@ app.get(['/kitob2', '/kitob2/:id'], (req, res) => res.sendFile(path.join(__dirna
 const AI_FORMAT = `
 
 JAVOB FORMATI: faqat bitta JSON obyekt qaytar, boshqa hech narsa yozma (\`\`\` belgisi ham bo'lmasin):
-{"tone":"...","reply":"...","uz":"...","hint":"...","slang":[{"w":"...","m":"..."}],"mistakes":[{"said":"...","fix":"...","why":"..."}]}
+{"tone":"...","say":"...","reply":"...","uz":"...","hint":"...","slang":[{"w":"...","m":"..."}],"mistakes":[{"said":"...","fix":"...","why":"..."}]}
 - "tone" — shu javobni qanday ohangda aytishing, faqat bittasi: calm, warm, happy, laugh, strict, annoyed, angry, sarcastic.
-- "reply" — suhbatdoshga javobing, 1-2 qisqa gap, faqat o'rganilayotgan tilda. Avval uning gapiga jonli munosabat bildir, keyin bitta oddiy savol ber. Bu ovoz bilan o'qiladi: emoji, ro'yxat, qavs va yulduzcha ishlatma. Bir xil savolni takrorlama.
+- "reply" — suhbatdoshga javobing, 1-2 qisqa gap, faqat o'rganilayotgan tilda, jami 80 belgigacha (B2–C1 da 120 gacha). Avval uning gapiga jonli munosabat bildir, keyin bitta oddiy savol ber. Bu ovoz bilan o'qiladi: emoji, ro'yxat, qavs va yulduzcha ishlatma. Bir xil savolni takrorlama.
 - "uz" — "reply" ning tabiiy o'zbekcha tarjimasi.
 - "hint" — aynan "reply" dagi savolingga suhbatdosh aytishi mumkin bo'lgan bitta qisqa, xatosiz namuna javob (o'rganilayotgan tilda, darajasiga mos).
+- "say" — OVOZ BILAN aytiladigan o'zbekcha izoh: xato bo'lsa, eng muhim bitta xatoni bir gapda, 90 belgigacha, kayfiyatingga mos ohangda tushuntir. Rus/ingliz so'zini o'z yozuvida yoz. Masalan: "«Вчера» o'tgan vaqt, shuning uchun «пойду» emas, «ходил» deyiladi." Grammatik atamani kamroq ishlat, qavs qo'yma. Xato bo'lmasa bo'sh "". "say" yozilgan bo'lsa, "reply" da xatoni qayta tushuntirma, suhbatni davom ettir.
 - "slang" — faqat ko'cha tili yoqilgan bo'lsa to'ldiriladi, aks holda [].
 - "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.
 
@@ -347,7 +348,7 @@ app.post('/api/chat', async (req, res) => {
   try {
     const w = await aiWho(req, res); if (!w) return;
     if (w.used >= w.limit) return res.status(429).json({ error: 'Bugungi limit tugadi (' + w.limit + ' ta xabar). Ertaga davom ettirasiz.', left: 0 });
-    const { message, history, language, level, topic, mood, street } = req.body || {};
+    const { message, history, language, level, topic, mood, street, sayUz } = req.body || {};
     const md = has(AI_MOODS, mood) ? mood : 'normal', lg = language === 'en' ? 'en' : 'ru';
     if (!message || !language || !level) {
       return res.status(400).json({ error: 'Missing fields' });
@@ -357,7 +358,7 @@ app.post('/api/chat', async (req, res) => {
     }
     const promptFn = SYSTEM_PROMPTS[lg];
     const scene = has(AI_TOPICS, topic) ? '\n\n' + AI_TOPICS[topic] : '';
-    const systemPrompt = promptFn(['A1', 'A2', 'B1', 'B2', 'C1'].includes(level) ? level : 'A2') + scene + '\n\n' + AI_MOODS[md] + (street === true ? '\n\n' + AI_STREET[lg] + AI_STREET_RULES : '');
+    const systemPrompt = promptFn(['A1', 'A2', 'B1', 'B2', 'C1'].includes(level) ? level : 'A2') + scene + '\n\n' + AI_MOODS[md] + (street === true ? '\n\n' + AI_STREET[lg] + AI_STREET_RULES : '') + (sayUz === false ? '\n\n"say" ni doim bo\'sh "" qoldir.' : '');
     const trimmedHistory = (Array.isArray(history) ? history.slice(-10) : [])
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => ({ role: m.role, content: m.content.slice(0, 600) }));
@@ -376,7 +377,7 @@ app.post('/api/chat', async (req, res) => {
     }
     const raw = (data.content || []).filter(b => b && b.type === 'text').map(b => b.text).join('');
     if (!raw) { console.error('Anthropic bo\'sh javob', data.stop_reason); aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1)); return res.status(502).json({ error: (lg === 'en' ? 'Shekspir' : 'Pushkin') + " javob topa olmadi. Boshqacharoq yozib ko'ring." }); }
-    let reply = raw, mistakes = [], uz = '', hint = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
+    let reply = raw, mistakes = [], uz = '', hint = '', say = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
     try {
       const m = raw.match(/\{[\s\S]*\}/);
       const j = JSON.parse(m ? m[0] : raw);
@@ -384,11 +385,12 @@ app.post('/api/chat', async (req, res) => {
       if (typeof j.uz === 'string') uz = j.uz.slice(0, 600);
       if (has(TONES, j.tone)) tone = j.tone;
       if (street === true && Array.isArray(j.slang)) slang = j.slang.filter(x => x && x.w && x.m).slice(0, 3).map(x => ({ w: String(x.w).slice(0, 60), m: String(x.m).slice(0, 200) }));
+      if (sayUz !== false && typeof j.say === 'string' ) say = j.say.trim().slice(0, 200);
       if (typeof j.hint === 'string') hint = j.hint.slice(0, 200);
       if (Array.isArray(j.mistakes)) mistakes = j.mistakes.filter(x => x && x.said && x.fix && x.why).slice(0, 3)
         .map(x => ({ said: String(x.said).slice(0, 200), fix: String(x.fix).slice(0, 200), why: String(x.why).slice(0, 400) }));
     } catch (e) { const q = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/); reply = q ? q[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : raw.replace(/[{}"]|reply\s*:/g, '').trim() || raw; }
-    res.json({ reply: reply.slice(0, 600), uz, hint, slang, tone, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)), ...(aiAdmin(w.ctx) ? { model, usage: data.usage } : {}) });
+    res.json({ reply: reply.slice(0, 600), say: mistakes.length ? say : '', uz, hint, slang, tone, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)), ...(aiAdmin(w.ctx) ? { model, usage: data.usage } : {}) });
   } catch (e) {
     console.error('Chat proxy error:', e);
     res.status(500).json({ error: 'Server xatoligi.' });
@@ -429,32 +431,55 @@ function ttsV4(text, lang, voice) {
     ws.onclose = (ev) => end(parts.length ? null : new Error('v4: yopildi ' + (ev && ev.code) + ' ' + String((ev && ev.reason) || '').slice(0, 200)));
   });
 }
+// Tayyor salomlashuvlar: bir marta yaratilib, Storage'da saqlanadi va keyin kredit yemaydi (ovoz almashsa, yangidan yaratiladi)
+const HELLO = (() => {
+  try {
+    const js = require('fs').readFileSync(path.join(__dirname, 'public', 'pushkin.js'), 'utf8');
+    const part = js.slice(js.indexOf('const PKR_HELLO ='), js.indexOf('function pkrHello'));
+    const all = require('vm').runInNewContext(part.replace(/const /g, 'var ') + ';[PKR_HELLO, PKR_HELLO_ANGRY, PKR_HELLO_STREET]', {}, { timeout: 500 });
+    return new Set(all.flatMap(x => Object.values(x)).flatMap(x => Object.values(x)).map(x => x[0]));
+  } catch (e) { console.error('salomlashuvlar', e.message); return new Set(); }
+})();
+const helloFile = (ck) => 'salom/' + require('crypto').createHash('sha1').update('v1|' + ck).digest('hex') + '.mp3';
 app.post('/api/tts', async (req, res) => {
   try {
     if (!ttsKey()) return res.status(503).json({ error: 'Ovoz sozlanmagan.' });
     const w = await aiWho(req, res); if (!w) return;
     const text = String((req.body && req.body.text) || '').trim().slice(0, 600);
     if (!text) return res.status(400).json({ error: 'Matn kerak.' });
-    const lang = (req.body && req.body.lang) === 'en' ? 'en' : 'ru';
-    const voices = TTS_VOICES[lang], tone = has(TONES, req.body.tone) ? req.body.tone : 'calm';
+    const who = (req.body.who || req.body.lang) === 'en' ? 'en' : 'ru'; // kimning ovozi
+    const lang = req.body.lang === 'uz' ? 'uz' : who;
+    const voices = TTS_VOICES[who], tone = has(TONES, req.body.tone) ? req.body.tone : 'calm';
     const send = (x) => { res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice': x.model }); res.send(x.buf); };
-    const ck = lang + '|' + tone + '|' + text;
+    const ck = who + '|' + lang + '|' + tone + '|' + text, hello = lang !== 'uz' && HELLO.has(text) && k1sc;
     if (ttsCache.has(ck)) return send(ttsCache.get(ck)); // salomlashuv va "Qayta ayt" qayta kredit yemaydi
+    if (hello) {
+      const { data } = await k1sc.storage.from('sozlama').download(helloFile(who + voices[v4At[who]] + '|' + ck)).catch(() => ({}));
+      if (data) { const x = { buf: Buffer.from(await data.arrayBuffer()), model: 'saved' }; ttsCache.set(ck, x); return send(x); }
+    }
     const cost = text.length + TONES[tone].length;
     const all = 'all|' + aiDay(), add = (n) => [w.key, all].forEach(k => ttsUse.set(k, Math.max(0, (ttsUse.get(k) || 0) + n)));
     if ((ttsUse.get(w.key) || 0) + cost > TTS_DAILY_CHARS || (ttsUse.get(all) || 0) + cost > TTS_TOTAL_DAILY) return res.status(429).json({ error: 'Ovoz limiti tugadi.' });
     add(cost);
     if (ttsUse.size > 5000) { const today = aiDay(); for (const k of ttsUse.keys()) if (!k.endsWith(today)) ttsUse.delete(k); }
-    const keep = (buf, model) => { const x = { buf, model }; ttsCache.set(ck, x); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value); return send(x); };
+    const keep = (buf, model) => { const x = { buf, model }; ttsCache.set(ck, x); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value);
+      if (hello && model === 'v4-turbo') (async () => {
+        const { data: b } = await k1sc.storage.getBucket('sozlama');
+        if (!b) await k1sc.storage.createBucket('sozlama', { public: false });
+        const { error } = await k1sc.storage.from('sozlama').upload(helloFile(who + voices[v4At[who]] + '|' + ck), buf, { contentType: 'audio/mpeg', upsert: true });
+        if (error) console.error('salom saqlash', error.message);
+      })().catch(e => console.error('salom saqlash', e.message));
+      return send(x); };
     if (WS && Date.now() > v4OffUntil) {
-      for (; v4At[lang] < voices.length; v4At[lang]++) {
-        const v = voices[v4At[lang]];
+      for (; v4At[who] < voices.length; v4At[who]++) {
+        const v = voices[v4At[who]];
         try { return keep(await ttsV4((TONES[tone] + ' ' + text).trim(), lang, v), 'v4-turbo'); }
-        catch (e) { console.error('ElevenLabs', e.message); if (!/voice/i.test(e.message) || v4At[lang] === voices.length - 1) { v4OffUntil = Date.now() + 60000; break; } } // ishlamasa bir daqiqa oddiy modelga o'tadi
+        catch (e) { console.error('ElevenLabs', e.message); if (!/voice/i.test(e.message) || v4At[who] === voices.length - 1) { v4OffUntil = Date.now() + 60000; break; } } // ishlamasa bir daqiqa oddiy modelga o'tadi
       }
     }
-    for (; ttsAt[lang] < voices.length; ttsAt[lang]++) {
-      const r = await fetch((process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/text-to-speech/' + encodeURIComponent(voices[ttsAt[lang]]) + '?output_format=mp3_44100_64', {
+    if (lang === 'uz') { add(-cost); return res.status(502).json({ error: "O'zbekcha ovoz hozir ishlamayapti." }); } // zaxira model o'zbekchani bilmaydi
+    for (; ttsAt[who] < voices.length; ttsAt[who]++) {
+      const r = await fetch((process.env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/text-to-speech/' + encodeURIComponent(voices[ttsAt[who]]) + '?output_format=mp3_44100_64', {
         method: 'POST',
         headers: { 'xi-api-key': ttsKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
         body: JSON.stringify({ text, model_id: process.env.ELEVEN_MODEL || 'eleven_flash_v2_5', language_code: lang, voice_settings: { stability: ['calm', 'warm'].includes(tone) ? 0.5 : 0.3, similarity_boost: 0.8, style: ['calm', 'warm'].includes(tone) ? 0 : 0.5, speed: tone === 'warm' ? 0.92 : ['angry', 'annoyed'].includes(tone) ? 1.08 : 1 } })
@@ -463,7 +488,7 @@ app.post('/api/tts', async (req, res) => {
         return keep(Buffer.from(await r.arrayBuffer()), 'flash');
       }
       const err = (await r.text()).slice(0, 300); console.error('ElevenLabs error', r.status, err);
-      if (!(/voice/i.test(err) && [400, 403, 404, 422].includes(r.status)) || ttsAt[lang] === voices.length - 1) break; // faqat ovoz topilmasa keyingisiga o'tadi
+      if (!(/voice/i.test(err) && [400, 403, 404, 422].includes(r.status)) || ttsAt[who] === voices.length - 1) break; // faqat ovoz topilmasa keyingisiga o'tadi
     }
     add(-cost);
     res.status(502).json({ error: 'Ovoz xizmatida xatolik.' });
