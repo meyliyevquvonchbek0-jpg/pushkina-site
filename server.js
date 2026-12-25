@@ -33,7 +33,15 @@ JAVOB FORMATI: faqat bitta JSON obyekt qaytar, boshqa hech narsa yozma (\`\`\` b
 - "uz" — "reply" ning tabiiy o'zbekcha tarjimasi.
 - "hint" — suhbatdosh savolingga javoban aytishi mumkin bo'lgan bitta qisqa namuna gap (o'rganilayotgan tilda, darajasiga mos).
 - "slang" — faqat ko'cha tili yoqilgan bo'lsa to'ldiriladi, aks holda [].
-- "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.`;
+- "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.
+
+SIFAT QOIDALARI:
+- Suhbatdosh xato gapirsa ham, nima demoqchi bo'lganini tushun va shunga javob ber ("Вчера пойду в кино" — u kecha kinoga borgan). "reply" da uning xatosini takrorlama, to'g'ri shaklni o'zing tabiiy ishlat.
+- "fix" — bitta aniq to'g'ri variant, "yoki" bilan ikkitasini yozma. U "said" o'rniga qo'yilganda gap to'g'ri chiqishi kerak.
+- O'zbekcha matn ("uz", "why", "m") sof, ravon, imlosi to'g'ri lotin o'zbekchasida bo'lsin, savodli o'qituvchi gapirgandek. Ruscha so'zlarni faqat kirillda, inglizcha so'zlarni o'z yozuvida «» ichida keltir; ruscha atamani lotinda yozma.
+- Atamalar: o'tgan zamon, hozirgi zamon, kelasi zamon, tugallangan va tugallanmagan fe'l, jins (мужской/женский/средний род), birlik, ko'plik, artikl, noto'g'ri fe'l (irregular verb). Rus kelishiklarini nomi va savoli bilan ayt: родительный падеж (кого? чего?), дательный (кому? чему?), винительный (кого? что?), творительный (кем? чем?), предложный (о ком? о чём?).
+- "why" namunalari: "«Вчера» (kecha) o'tgan vaqtni bildiradi, «пойду» esa kelasi zamon. Shuning uchun o'tgan zamon kerak: «ходил»." ; "«С» (bilan) dan keyin творительный падеж (с кем?) keladi: «с моим другом»." ; "«Buy» noto'g'ri fe'l, uning o'tgan zamoni «bought»."
+- "uz" da suhbatdoshga "siz" deb murojaat qil (ko'cha tilida "sen").`;
 const SYSTEM_PROMPTS = {
   ru: (level) => `Sen "Pushkin" — rus tilini o'rgatayotgan suhbatdoshsan (Akademiya Pushkina o'quv markazi). Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT rus tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT,
   en: (level) => `Sen "Pushkin" — ingliz tilini mashq qilish uchun suhbatdoshsan. Suhbatdoshing o'zbek tilida so'zlashuvchi o'quvchi, darajasi ${level} (CEFR). "reply" qismida FAQAT ingliz tilida gaplash, ${level} darajasiga mos oddiy so'z va grammatikadan foydalan.` + AI_FORMAT
@@ -307,6 +315,17 @@ app.post('/api/chat/switch', async (req, res) => {
     res.json({ on: aiSw.on });
   } catch (e) { console.error('ai switch', e.message || e); res.status(500).json({ error: "Saqlanmadi, qayta urinib ko'ring." }); }
 });
+// Suhbat modeli. Admin sinov uchun so'rovda boshqasini tanlashi mumkin (faqat shu ro'yxatdan)
+const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
+const AI_MODEL = process.env.AI_MODEL || AI_MODELS[0];
+async function aiAsk(model, system, messages) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model, max_tokens: 3000, output_config: { effort: 'low' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages })
+  });
+  return r.json();
+}
 async function aiWho(req, res, info) {
   if (!dbp.ENABLED) { res.status(503).json({ error: 'Server sozlanmagan.' }); return null; }
   let ctx = null;
@@ -346,28 +365,16 @@ app.post('/api/chat', async (req, res) => {
 
     aiUse.set(w.key, w.used + 1);
     if (aiUse.size > 5000) { const today = aiDay(); for (const k of aiUse.keys()) if (!k.endsWith(today)) aiUse.delete(k); }
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 800,
-        system: systemPrompt,
-        messages
-      })
-    });
-    const data = await response.json();
+    const model = aiAdmin(w.ctx) && AI_MODELS.includes(req.body.model) ? req.body.model : AI_MODEL;
+    const data = await aiAsk(model, systemPrompt, messages);
     if (data.error) {
       console.error('Anthropic API error:', data.error);
       aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1));
       const why = data.error.type === 'authentication_error' ? "API kalit noto'g'ri yoki o'chirilgan." : /credit balance/i.test(data.error.message || '') ? 'Anthropic balansi tugagan.' : '';
       return res.status(500).json({ error: why && w.ctx.role !== 'student' ? why : "AI xizmatida xatolik yuz berdi. Keyinroq urinib ko'ring." });
     }
-    const raw = (data.content && data.content[0] && data.content[0].text) || '';
+    const raw = (data.content || []).filter(b => b && b.type === 'text').map(b => b.text).join('');
+    if (!raw) { console.error('Anthropic bo\'sh javob', data.stop_reason); aiUse.set(w.key, Math.max(0, (aiUse.get(w.key) || 1) - 1)); return res.status(502).json({ error: "Pushkin javob topa olmadi. Boshqacharoq yozib ko'ring." }); }
     let reply = raw, mistakes = [], uz = '', hint = '', slang = [], tone = { soft: 'warm', normal: 'calm', angry: 'strict' }[md];
     try {
       const m = raw.match(/\{[\s\S]*\}/);
@@ -380,7 +387,7 @@ app.post('/api/chat', async (req, res) => {
       if (Array.isArray(j.mistakes)) mistakes = j.mistakes.filter(x => x && x.said && x.fix && x.why).slice(0, 3)
         .map(x => ({ said: String(x.said).slice(0, 200), fix: String(x.fix).slice(0, 200), why: String(x.why).slice(0, 400) }));
     } catch (e) { const q = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/); reply = q ? q[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : raw.replace(/[{}"]|reply\s*:/g, '').trim() || raw; }
-    res.json({ reply: reply.slice(0, 600), uz, hint, slang, tone, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)) });
+    res.json({ reply: reply.slice(0, 600), uz, hint, slang, tone, mistakes, tts: !!ttsKey(), left: Math.max(0, w.limit - (w.used + 1)), ...(aiAdmin(w.ctx) ? { model, usage: data.usage } : {}) });
   } catch (e) {
     console.error('Chat proxy error:', e);
     res.status(500).json({ error: 'Server xatoligi.' });
