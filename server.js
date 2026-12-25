@@ -31,7 +31,7 @@ JAVOB FORMATI: faqat bitta JSON obyekt qaytar, boshqa hech narsa yozma (\`\`\` b
 - "tone" — shu javobni qanday ohangda aytishing, faqat bittasi: calm, warm, happy, laugh, strict, annoyed, angry, sarcastic.
 - "reply" — suhbatdoshga javobing, 1-2 qisqa gap, faqat o'rganilayotgan tilda. Avval uning gapiga jonli munosabat bildir, keyin bitta oddiy savol ber. Bu ovoz bilan o'qiladi: emoji, ro'yxat, qavs va yulduzcha ishlatma. Bir xil savolni takrorlama.
 - "uz" — "reply" ning tabiiy o'zbekcha tarjimasi.
-- "hint" — suhbatdosh savolingga javoban aytishi mumkin bo'lgan bitta qisqa namuna gap (o'rganilayotgan tilda, darajasiga mos).
+- "hint" — aynan "reply" dagi savolingga suhbatdosh aytishi mumkin bo'lgan bitta qisqa, xatosiz namuna javob (o'rganilayotgan tilda, darajasiga mos).
 - "slang" — faqat ko'cha tili yoqilgan bo'lsa to'ldiriladi, aks holda [].
 - "mistakes" — suhbatdoshning OXIRGI xabaridagi haqiqiy xatolar (grammatika, so'z tanlash, rod/kelishik/zamon). "said" — u aytgan noto'g'ri ibora, "fix" — to'g'ri varianti (o'rganilayotgan tilda), "why" — O'ZBEK tilida 1-2 gapli sodda tushuntirish (qaysi qoida). Ko'pi bilan 3 ta eng muhim xato. Xato bo'lmasa bo'sh massiv [] qaytar. Imlo/tinish belgisi yoki ovozli yozishdan chiqqan kichik nomuvofiqliklarni xato deb hisoblama.
 
@@ -317,12 +317,13 @@ app.post('/api/chat/switch', async (req, res) => {
 });
 // Suhbat modeli. Admin sinov uchun so'rovda boshqasini tanlashi mumkin (faqat shu ro'yxatdan)
 const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
-const AI_MODEL = process.env.AI_MODEL || AI_MODELS[0];
+const AI_MODEL = AI_MODELS.includes(process.env.AI_MODEL) ? process.env.AI_MODEL : 'claude-sonnet-5-6';
 async function aiAsk(model, system, messages) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: 3000, output_config: { effort: 'low' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages })
+    body: JSON.stringify({ model, max_tokens: 3000, output_config: { effort: 'low' }, ...(model.includes('haiku') ? { thinking: { type: 'disabled' } } : {}), // Haiku o'ylamasdan javob beradi: tezroq
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages })
   });
   return r.json();
 }
