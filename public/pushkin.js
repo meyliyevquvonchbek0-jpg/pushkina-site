@@ -128,7 +128,7 @@ function pkrBuild(){
       <div class="pkr-top"><span class="pkr-chip" id="pkr-status">Aleksandr Pushkin</span><span class="pkr-chip dim" id="pkr-left"></span></div>
       <div class="pkr-shade"></div><div class="pkr-cap" id="pkr-cap" aria-live="polite"></div>
       <div class="pkr-ctl" id="pkr-ctl"></div></div>
-    <div class="pkr-side" id="pkr-side"></div>`;
+    <div class="pkr-col"><div id="pkr-pow"></div><div class="pkr-side" id="pkr-side"></div></div>`;
   PKR = {el, lang:null, level:null, topic:'free', mood:'normal', style:'book', on:false, hist:[], busy:false, voice:true, hands:true, showUz:false, left:null, limit:30, blocked:null, tts:null, mode:'', live:'', err:''};
   PKR.face = new PkrFace(el.querySelector('.pkr-cv'), el.querySelector('.pkr-fb'));
   PKR.face.onGone = ()=>pkrStopAll();
@@ -138,7 +138,7 @@ const pkr$ = id=>PKR.el.querySelector('#'+id);
 function renderAiChat(){ setTimeout(()=>{ const h = document.getElementById('pkr-host'); if(!h) return; const el = PKR ? PKR.el : pkrBuild(); h.replaceChildren(el); PKR.face.start(); }, 0); return `<div class="topbar"><div><h1>Pushkin bilan suhbat</h1><p>Ovoz bilan gapiring, xatolaringizni o'zbekcha tushuntiradi.</p></div></div><div id="pkr-host"></div>`; }
 async function pkrQuota(){
   try{ const r = await fetch('/api/chat/quota', {headers:authHeaders(), cache:'no-store'}), j = await r.json().catch(()=>({}));
-    if(r.ok){ PKR.left = j.left; PKR.limit = j.limit; PKR.tts = !!j.tts; } else if(r.status===403) PKR.blocked = j.error || 'AI suhbat sizga hali ochilmagan.'; pkrDraw(); }catch(e){}
+    if(r.ok){ PKR.left = j.left; PKR.limit = j.limit; PKR.tts = !!j.tts; PKR.admin = !!j.admin; PKR.power = j.on!==false; PKR.key = j.key!==false; PKR.blocked = null; } else if(r.status===403) PKR.blocked = j.error || 'AI suhbat sizga hali ochilmagan.'; pkrDraw(); }catch(e){}
 }
 function pkrMode(m){ PKR.mode = m; PKR.face.mode = m; PKR.el.dataset.mode = m; if(m!=='speaking'){ PKR.face.target = 0; PKR.face.drive = null; } pkrDrawTop(); }
 function pkrDrawTop(){
@@ -151,7 +151,7 @@ function pkrDrawTop(){
     <button class="pkr-b" onclick="pkrAgain()" ${last?'':'disabled'}>Qayta ayt</button>`;
 }
 function pkrDraw(){
-  pkrDrawTop(); const s = pkr$('pkr-side');
+  pkrDrawTop(); pkrPower(); const s = pkr$('pkr-side');
   if(PKR.blocked){ s.innerHTML = `<div class="card"><div class="empty">${wEsc(PKR.blocked)}</div></div>`; return; }
   if(!PKR.on){
     const row = (a,cur,fn)=>`<div class="pkr-row">${a.map(([k,l])=>`<button class="btn sm ${cur===k?'gold':'outline'}" aria-pressed="${cur===k}" onclick="${fn}('${k}')">${l}</button>`).join('')}</div>`;
@@ -160,7 +160,7 @@ function pkrDraw(){
       <label>Pushkinning kayfiyati</label>${row(PKR_MOODS,PKR.mood,'pkrPickMood')}
       <label>Qanday gaplashsin?</label>${row(PKR_STYLES,PKR.style,'pkrPickStyle')}
       <label>Mavzu</label>${row(PKR_TOPICS,PKR.topic,'pkrPickTopic')}
-      <button class="btn gold pkr-go" onclick="pkrStart()" ${PKR.lang&&PKR.level?'':'disabled'}>Suhbatni boshlash</button>
+      <button class="btn gold pkr-go" onclick="pkrStart()" ${PKR.lang&&PKR.level&&PKR.power!==false?'':'disabled'}>Suhbatni boshlash</button>
       <p class="pkr-note">Obraz va suhbat sun'iy intellekt yordamida yaratilgan. Mikrofon Chrome'da eng yaxshi ishlaydi.</p></div>`; return; }
   const box = s.querySelector('.pkr-log'), msgs = PKR.hist.map(m=>m.role==='user' ? `<div class="pkr-m me">${wEsc(m.content)}</div>${pkrFix(m.mistakes)}` : `<div class="pkr-m">${wEsc(m.content)}${PKR.showUz&&m.uz?`<i>${wEsc(m.uz)}</i>`:''}</div>${m.slang&&m.slang.length?`<div class="pkr-sl">${m.slang.map(x=>`<div><b>${wEsc(x.w)}</b> ${wEsc(x.m)}</div>`).join('')}</div>`:''}`).join('');
   const last = PKR.hist[PKR.hist.length-1], hint = last && last.role==='assistant' && last.hint;
@@ -173,6 +173,13 @@ function pkrDraw(){
   const l = s.querySelector('.pkr-log'); l.scrollTop = l.scrollHeight;
 }
 function pkrFix(a){ return a && a.length ? `<div class="pkr-fix">${a.map(x=>`<div><s>${wEsc(x.said)}</s> <b>${wEsc(x.fix)}</b><br>${wEsc(x.why)}</div>`).join('')}</div>` : a ? '<div class="pkr-ok">Xatosiz!</div>' : ''; }
+/* admin uchun umumiy yoqish/o'chirish */
+function pkrPower(){ const d = pkr$('pkr-pow'); if(!PKR.admin){ d.innerHTML = ''; return; }
+  const note = PKR.powErr ? wEsc(PKR.powErr) : !PKR.power ? 'Hech kim ishlata olmaydi, kredit sarflanmaydi.' : PKR.key ? "Ruxsat berilgan o'quvchilar gaplasha oladi." : 'API kalit hali ulanmagan, Pushkin javob bera olmaydi.';
+  d.innerHTML = `<div class="pkr-pow ${PKR.power?'on':''}"><button role="switch" aria-checked="${PKR.power}" aria-label="AI suhbat" onclick="pkrToggle()" ${PKR.powBusy?'disabled':''}><span></span></button><div><b>AI suhbat ${PKR.power?"yoqilgan":"o'chirilgan"}</b><p>${note}</p></div></div>`; }
+async function pkrToggle(){ if(PKR.powBusy) return; const on = !PKR.power; PKR.powBusy = true; PKR.powErr = ''; pkrPower();
+  try{ const r = await fetch('/api/chat/switch', {method:'POST', headers:authHeaders(), body:JSON.stringify({on})}), j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'Saqlanmadi.'); PKR.power = j.on; if(!j.on && PKR.on) pkrFinish(); }catch(e){ PKR.powErr = e.message; }
+  PKR.powBusy = false; pkrDraw(); }
 function pkrPickLang(k){ PKR.lang = k; pkrDraw(); } function pkrPickLevel(k){ PKR.level = k; pkrDraw(); } function pkrPickTopic(k){ PKR.topic = k; pkrDraw(); }
 function pkrPickMood(k){ PKR.mood = k; pkrFace(); pkrDraw(); } function pkrPickStyle(k){ PKR.style = k; pkrDraw(); }
 function pkrFace(tone){ clearTimeout(PKR.faceT); PKR.face.look(PKR_TONE_FACE[tone||PKR_REST[PKR.mood]] || 'normal'); }
@@ -250,6 +257,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .pkr-mic{width:76px;height:76px;border-radius:50%;border:0;background:#ffb27a;color:#2a140c;cursor:pointer;display:grid;place-items:center;flex:none}.pkr-mic svg{width:34px;height:34px;fill:currentColor}.pkr-mic.listening{background:#6fc7ff;animation:pkrP 1.2s ease-out infinite}.pkr-mic:disabled{opacity:.5}
 .pkr-mic:focus-visible,.pkr-b:focus-visible{outline:3px solid #fff;outline-offset:3px}
 @keyframes pkrP{0%{box-shadow:0 0 0 0 rgba(111,199,255,.6)}100%{box-shadow:0 0 0 26px rgba(111,199,255,0)}}
+.pkr-pow{display:flex;gap:14px;align-items:center;background:#fff;color:#22163f;border-radius:16px;padding:12px 16px;margin-bottom:14px}.pkr-pow p{margin:2px 0 0;font-size:13.5px;line-height:1.4;color:#5d4f78}
+.pkr-pow button{flex:none;width:54px;height:32px;border-radius:99px;border:0;padding:0;background:#8d86a0;position:relative;cursor:pointer;transition:background .2s}.pkr-pow span{position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}.pkr-pow.on button{background:#1d8a4c}.pkr-pow.on span{transform:translateX(22px)}.pkr-pow button:focus-visible{outline:3px solid #7a5cff;outline-offset:2px}.pkr-pow button:disabled{opacity:.6}
 .pkr-row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}.pkr-go{width:100%;min-height:48px}.pkr-note{font-size:13px;color:var(--text-dim);margin:12px 0 0;line-height:1.5}
 .pkr-log{max-height:min(52vh,470px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
 .pkr-m{align-self:flex-start;max-width:86%;background:#f1edf6;color:#22163f;border-radius:16px 16px 16px 5px;padding:10px 14px;line-height:1.5}.pkr-m.me{align-self:flex-end;background:#ffd3ad;border-radius:16px 16px 5px 16px}.pkr-m i{display:block;font-style:normal;font-size:13.5px;color:#6a5a86;margin-top:3px}
