@@ -133,7 +133,7 @@ function pkrBuild(){
       <div class="pkr-shade"></div><div class="pkr-cap" id="pkr-cap" aria-live="polite"></div>
       <div class="pkr-ctl" id="pkr-ctl"></div></div>
     <div class="pkr-col"><div id="pkr-pow"></div><div class="pkr-side" id="pkr-side"></div></div>`;
-  PKR = {el, lang:null, level:null, topic:'free', mood:'normal', style:'book', on:false, hist:[], busy:false, voice:true, hands:true, showUz:false, left:null, limit:30, blocked:null, tts:null, mode:'', live:'', err:''};
+  PKR = {el, lang:null, level:null, topic:'free', mood:'normal', style:'book', on:false, hist:[], busy:false, voice:true, sayUz:true, hands:true, showUz:false, left:null, limit:30, blocked:null, tts:null, mode:'', live:'', err:''};
   PKR.face = new PkrFace(el.querySelector('.pkr-cv'), el.querySelector('.pkr-fb'));
   PKR.face.onGone = ()=>pkrStopAll();
   pkrDraw(); pkrQuota(); return el;
@@ -149,7 +149,7 @@ function pkrDrawTop(){
   pkr$('pkr-status').textContent = {speaking:'Gapiryapti', listening:'Sizni tinglayapti', thinking:'O\'ylayapti'}[PKR.mode] || PKR_WHO[PKR.lang||'ru'].name;
   pkr$('pkr-left').textContent = PKR.left!=null ? `${PKR.left} / ${PKR.limit} xabar` : ''; pkr$('pkr-left').hidden = PKR.left==null;
   const last = [...PKR.hist].reverse().find(m=>m.role==='assistant'), cap = pkr$('pkr-cap');
-  cap.innerHTML = PKR.mode==='listening' ? `<b>${wEsc(PKR.live||'Gapiring...')}</b>` : PKR.err ? `<b class="err">${wEsc(PKR.err)}</b>` : PKR.on && last ? `<b>${wEsc(last.content)}</b>${PKR.showUz && last.uz?`<i>${wEsc(last.uz)}</i>`:''}` : '';
+  cap.innerHTML = PKR.mode==='listening' ? `<b>${wEsc(PKR.live||'Gapiring...')}</b>` : PKR.err ? `<b class="err">${wEsc(PKR.err)}</b>` : PKR.on && PKR.saying ? `<b>${wEsc(PKR.saying)}</b>` : PKR.on && last ? `<b>${wEsc(last.content)}</b>${PKR.showUz && last.uz?`<i>${wEsc(last.uz)}</i>`:''}` : '';
   pkr$('pkr-ctl').innerHTML = !PKR.on ? '' : `<button class="pkr-b ${PKR.showUz?'on':''}" onclick="PKR.showUz=!PKR.showUz;pkrDraw()">Tarjima</button>
     <button class="pkr-mic ${PKR.mode}" onclick="pkrMic()" ${PKR.busy?'disabled':''} aria-label="${PKR.mode==='listening'?'To\'xtatish':'Gapirish'}">${PKR.mode==='listening'?'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':'<svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'}</button>
     <button class="pkr-b" onclick="pkrAgain()" ${last?'':'disabled'}>Qayta ayt</button>`;
@@ -173,7 +173,7 @@ function pkrDraw(){
       <div class="pkr-opts"></div></div>`; }
   s.querySelector('.pkr-log').innerHTML = msgs + (PKR.busy?'<div class="pkr-m wait"><span></span><span></span><span></span></div>':'');
   s.querySelector('.pkr-hint').innerHTML = hint && !PKR.busy ? (PKR.hintOpen ? `<div class="pkr-tip">Masalan: <b>${wEsc(hint)}</b></div>` : `<button class="btn sm outline" onclick="PKR.hintOpen=true;pkrDraw()">Nima deyishni bilmayapman</button>`) : '';
-  s.querySelector('.pkr-opts').innerHTML = `<label><input type="checkbox" ${PKR.voice?'checked':''} onchange="PKR.voice=this.checked;if(!PKR.voice)pkrHush()"> Ovozli javob</label><label><input type="checkbox" ${PKR.hands?'checked':''} onchange="PKR.hands=this.checked"> Javobdan keyin mikrofon o'zi yonsin</label><button class="btn sm outline" onclick="pkrFinish()">Suhbatni tugatish</button>`;
+  s.querySelector('.pkr-opts').innerHTML = `<label><input type="checkbox" ${PKR.voice?'checked':''} onchange="PKR.voice=this.checked;if(!PKR.voice)pkrHush()"> Ovozli javob</label><label><input type="checkbox" ${PKR.sayUz?'checked':''} onchange="PKR.sayUz=this.checked"> Xatoni o'zbekcha aytsin</label><label><input type="checkbox" ${PKR.hands?'checked':''} onchange="PKR.hands=this.checked"> Javobdan keyin mikrofon o'zi yonsin</label><button class="btn sm outline" onclick="pkrFinish()">Suhbatni tugatish</button>`;
   const l = s.querySelector('.pkr-log'); l.scrollTop = l.scrollHeight;
 }
 function pkrFix(a){ return a && a.length ? `<div class="pkr-fix">${a.map(x=>`<div><s>${wEsc(x.said)}</s> <b>${wEsc(x.fix)}</b><br>${wEsc(x.why)}</div>`).join('')}</div>` : a ? '<div class="pkr-ok">Xatosiz!</div>' : ''; }
@@ -200,31 +200,40 @@ function pkrUnlock(){ // telefonlarda ovoz faqat bosishdan keyin ochiladi
   if(PKR.ac && PKR.ac.state!=='running') PKR.ac.resume().catch(()=>{});
   if(!PKR.auOk){ PKR.auOk = true; PKR.au.src = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='; PKR.au.play().catch(()=>{}); } // iPhone: bosish paytida bir marta ochiladi
 }
-function pkrHush(){ PKR.sayId = (PKR.sayId||0)+1; if(PKR.au) PKR.au.pause(); if('speechSynthesis' in window) speechSynthesis.cancel(); if(PKR.mode==='speaking') pkrMode(''); }
+function pkrHush(){ PKR.sayId = (PKR.sayId||0)+1; PKR.saying = ''; if(PKR.au) PKR.au.pause(); if('speechSynthesis' in window) speechSynthesis.cancel(); if(PKR.mode==='speaking') pkrMode(''); }
 function pkrStopAll(){ pkrHush(); pkrMicStop(); }
-function pkrAgain(){ const m = [...PKR.hist].reverse().find(x=>x.role==='assistant'); if(m){ pkrUnlock(); pkrMicStop(); pkrSay(m.content, false, m.tone); } }
-async function pkrSay(text, thenListen, tone){
-  tone = tone||'calm'; pkrFace(tone);
-  pkrHush(); const id = PKR.sayId; const done = ()=>{ if(id!==PKR.sayId) return; pkrMode(''); PKR.faceT = setTimeout(()=>pkrFace(), 1600); if(thenListen && PKR.hands && PKR.on && PKR.left!==0) pkrListen(); };
-  if(!PKR.voice){ done(); return; }
-  if(PKR.tts!==false){
-    try{
-      const r = await fetch('/api/tts', {method:'POST', headers:authHeaders(), body:JSON.stringify({text, tone, lang:PKR.lang})}); if(id!==PKR.sayId) return; if(r.status===503) PKR.tts = false; if(!r.ok) throw new Error('tts '+r.status);
-      const url = URL.createObjectURL(await r.blob()); if(id!==PKR.sayId) return; const a = PKR.au; a.src = url; a.onended = ()=>{ URL.revokeObjectURL(url); done(); }; a.onerror = ()=>{ URL.revokeObjectURL(url); done(); };
-      if(PKR.ac && PKR.ac.state!=='running') await Promise.race([PKR.ac.resume(), new Promise(k=>setTimeout(k,600))]).catch(()=>{});
-      await a.play(); if(id!==PKR.sayId){ return; } pkrMode('speaking'); let pk = .12;
-      PKR.face.drive = ()=>{ let lv = .5; if(PKR.an){ PKR.an.getByteTimeDomainData(PKR.buf); let s = 0; for(const x of PKR.buf) s += (x-128)*(x-128); lv = Math.sqrt(s/PKR.buf.length)/128; pk = Math.max(pk*.997, lv, .06); lv = lv/pk; } const v = pkrVowel(text, a.duration ? a.currentTime/a.duration : 0); PKR.face.tvis = v; PKR.face.target = lv<.12 ? 0 : Math.min(1, Math.pow(lv,.75)*(v==='ah'?.95:1.1)); };
-      return;
-    }catch(e){ if(id!==PKR.sayId) return; console.warn('tts', e); }
+function pkrAgain(){ const m = [...PKR.hist].reverse().find(x=>x.role==='assistant'); if(m){ pkrUnlock(); pkrMicStop(); pkrSay(m.content, false, m.tone, m.say); } }
+function pkrFetch(g){ return fetch('/api/tts', {method:'POST', headers:authHeaders(), body:JSON.stringify({text:g.text, tone:g.tone, lang:g.lang, who:PKR.lang})}).then(async r=>{ if(r.status===503 && g.lang!=='uz') PKR.tts = false; if(!r.ok) throw new Error('tts '+r.status); return URL.createObjectURL(await r.blob()); }); }
+/* pre — xatoning o'zbekcha izohi: avval shu, keyin javobning o'zi aytiladi */
+async function pkrSay(text, thenListen, tone, pre){
+  tone = tone||'calm'; pkrHush(); pkrFace(tone); const id = PKR.sayId, live = ()=>id===PKR.sayId;
+  if(PKR.voice){
+    const segs = [...(pre && PKR.sayUz && PKR.tts!==false ? [{text:pre, tone, lang:'uz'}] : []), {text, tone, lang:PKR.lang}];
+    const jobs = PKR.tts!==false ? segs.map(g=>{ const p = pkrFetch(g); p.catch(()=>{}); return p; }) : [];
+    for(let i=0;i<segs.length;i++){
+      let url = null; if(jobs[i]) try{ url = await jobs[i]; }catch(e){ console.warn('tts', e); } if(!live()) return;
+      let ok = false; if(url) try{ await pkrPlay(url, segs[i], live); ok = true; }catch(e){ console.warn('tts', e); } if(!live()) return;
+      if(!ok && segs[i].lang!=='uz') await pkrBrowser(segs[i], live); if(!live()) return; // o'zbekcha ovoz bo'lmasa, izoh yozuvda qoladi
+    }
   }
-  if(!('speechSynthesis' in window)){ done(); return; }
+  PKR.saying = ''; pkrMode(''); PKR.faceT = setTimeout(()=>pkrFace(), 1600); if(thenListen && PKR.hands && PKR.on && PKR.left!==0) pkrListen();
+}
+async function pkrPlay(url, g, live){
+  const text = g.text, a = PKR.au; a.src = url;
+  const end = new Promise((ok,no)=>{ a.onended = ok; a.onerror = no; }); end.catch(()=>{});
+  if(PKR.ac && PKR.ac.state!=='running') await Promise.race([PKR.ac.resume(), new Promise(k=>setTimeout(k,600))]).catch(()=>{});
+  await a.play(); if(!live()) return; PKR.saying = g.lang==='uz' ? text : ''; pkrMode('speaking'); let pk = .12;
+  PKR.face.drive = ()=>{ let lv = .5; if(PKR.an){ PKR.an.getByteTimeDomainData(PKR.buf); let s = 0; for(const x of PKR.buf) s += (x-128)*(x-128); lv = Math.sqrt(s/PKR.buf.length)/128; pk = Math.max(pk*.997, lv, .06); lv = lv/pk; } const v = pkrVowel(text, a.duration ? a.currentTime/a.duration : 0); PKR.face.tvis = v; PKR.face.target = lv<.12 ? 0 : Math.min(1, Math.pow(lv,.75)*(v==='ah'?.95:1.1)); };
+  await end; URL.revokeObjectURL(url);
+}
+function pkrBrowser(g, live){ return new Promise(done=>{
+  const text = g.text, tone = g.tone; if(!('speechSynthesis' in window)){ done(); return; }
   const loc = PKR_LANGS[PKR.lang].loc, u = new SpeechSynthesisUtterance(text); u.lang = loc; u.rate = (['A1','A2'].includes(PKR.level) ? .85 : .97)*(tone==='warm'?.93:PKR_TONE_FACE[tone]==='angry'?1.1:1); u.pitch = tone==='warm'||tone==='happy' ? 1.1 : PKR_TONE_FACE[tone]==='angry' ? .8 : 1;
   const vs = speechSynthesis.getVoices().filter(x=>(x.lang||'').replace('_','-').slice(0,2)===loc.slice(0,2)); const male = vs.find(x=>/male|dmitr|pavel|yuri|maxim|david|guy|daniel|alex/i.test(x.name) && !/female/i.test(x.name)); if(male||vs[0]) u.voice = male||vs[0];
-  let t0 = 0, ci = 0, ct = 0; const cps = 14*u.rate;
+  let ci = 0, ct = 0; const cps = 14*u.rate;
   u.onboundary = e=>{ ci = e.charIndex; ct = performance.now(); };
-  u.onstart = ()=>{ if(id!==PKR.sayId) return; t0 = ct = performance.now(); pkrMode('speaking'); PKR.face.drive = ()=>{ const i = Math.min(text.length-1, Math.floor(ci+(performance.now()-ct)/1000*cps)), c = (text[i]||' ').toLowerCase(), v = pkrVowel(text, i/text.length); PKR.face.tvis = v; PKR.face.target = /[\s.,!?;:—-]/.test(c) ? .05 : /[мпбmpb]/.test(c) ? 0 : /[аяеэиыоуюёaeiouy]/.test(c) ? (v==='ah'?.75:.9) : .38; }; };
-  u.onend = u.onerror = done; PKR.utt = u; speechSynthesis.speak(u);
-}
+  u.onstart = ()=>{ if(!live()) return; PKR.saying = ''; ct = performance.now(); pkrMode('speaking'); PKR.face.drive = ()=>{ const i = Math.min(text.length-1, Math.floor(ci+(performance.now()-ct)/1000*cps)), c = (text[i]||' ').toLowerCase(), v = pkrVowel(text, i/text.length); PKR.face.tvis = v; PKR.face.target = /[\s.,!?;:—-]/.test(c) ? .05 : /[мпбmpb]/.test(c) ? 0 : /[аяеэиыоуюёaeiouy]/.test(c) ? (v==='ah'?.75:.9) : .38; }; };
+  u.onend = u.onerror = ()=>done(); PKR.utt = u; speechSynthesis.speak(u); }); }
 /* ---------- mikrofon ---------- */
 function pkrMic(){ pkrUnlock(); if(PKR.mode==='listening'){ if(PKR.rec) try{ PKR.rec.stop(); }catch(e){} return; } pkrHush(); pkrListen(); }
 function pkrMicStop(){ const r = PKR.rec; PKR.rec = null; if(r){ r.onresult = r.onend = r.onerror = null; try{ r.abort(); }catch(e){} } if(PKR.mode==='listening') pkrMode(''); }
@@ -240,11 +249,11 @@ function pkrListen(){
 async function pkrSend(text, viaMic){
   text = String(text||'').trim(); if(!text || PKR.busy) return; pkrUnlock(); pkrHush(); pkrMicStop();
   const hist = PKR.hist.map(m=>({role:m.role, content:m.content})), me = {role:'user', content:text}; PKR.hist.push(me); Object.assign(PKR, {busy:true, err:'', hintOpen:false}); pkrMode('thinking'); pkrDraw();
-  let d = null; try{ const r = await fetch('/api/chat', {method:'POST', headers:authHeaders(), body:JSON.stringify({message:text, history:hist, language:PKR.lang, level:PKR.level, topic:PKR.topic, mood:PKR.mood, street:PKR.style==='street'})}); d = await r.json(); }catch(e){ d = {error:'Internet bilan aloqa uzildi, qayta yuboring.'}; }
+  let d = null; try{ const r = await fetch('/api/chat', {method:'POST', headers:authHeaders(), body:JSON.stringify({message:text, history:hist, language:PKR.lang, level:PKR.level, topic:PKR.topic, mood:PKR.mood, street:PKR.style==='street', sayUz:PKR.voice && PKR.sayUz})}); d = await r.json(); }catch(e){ d = {error:'Internet bilan aloqa uzildi, qayta yuboring.'}; }
   PKR.busy = false; if(d.left!=null) PKR.left = d.left; if(!PKR.on) return;
   if(d.error){ PKR.hist.pop(); PKR.err = d.error; pkrMode(''); pkrDraw(); const f = PKR.el.querySelector('.pkr-form input'); if(f) f.value = text; return; }
   PKR.key = true;
-  me.mistakes = d.mistakes||[]; PKR.hist.push({role:'assistant', content:d.reply||'...', uz:d.uz||'', hint:d.hint||'', slang:d.slang||[], tone:d.tone||PKR_REST[PKR.mood]}); if(d.tts!=null && PKR.tts!==false) PKR.tts = !!d.tts; pkrMode(''); pkrDraw(); pkrSay(d.reply||'', !!viaMic, d.tone||PKR_REST[PKR.mood]);
+  me.mistakes = d.mistakes||[]; PKR.hist.push({role:'assistant', content:d.reply||'...', say:d.say||'', uz:d.uz||'', hint:d.hint||'', slang:d.slang||[], tone:d.tone||PKR_REST[PKR.mood]}); if(d.tts!=null && PKR.tts!==false) PKR.tts = !!d.tts; pkrMode(''); pkrDraw(); pkrSay(d.reply||'', !!viaMic, d.tone||PKR_REST[PKR.mood], d.say);
 }
 document.head.insertAdjacentHTML('beforeend', `<style>
 .pkr{display:grid;grid-template-columns:minmax(300px,520px) minmax(280px,1fr);gap:18px;align-items:start;max-width:1120px;scroll-margin-top:70px}
