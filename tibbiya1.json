@@ -139,5 +139,146 @@
     "Matnni eshiting: to‘g‘ri (П) yoki noto‘g‘ri (Л)?"
    ]
   }
+ },
+ "02": {
+  "ru": "Педиа́тр",
+  "uz": "Ko‘plik va -ь bilan tugagan so‘zlar",
+  "1": {
+   "title": "Tinglang va takrorlang",
+   "src": "https://elevenlabsusercontent.com/database/workspace/4203071c468f4f2fa1eaae155f401535/content_generation/stpmkGiNkndtIJaoCEkz/kzQGBCcOxQIAb0MgRug8/content.mp3?Expires=1798390800&KeyName=assets-cdn-key-1&Signature=EMJGa-aLFXOP207_2cHVhLkSq9U=",
+   "groups": [
+    {
+     "t": "он",
+     "w": [
+      [
+       "педиа́тр",
+       "pediatr"
+      ],
+      [
+       "ребёнок",
+       "bola"
+      ],
+      [
+       "ма́льчик",
+       "o‘g‘il bola"
+      ],
+      [
+       "сын",
+       "o‘g‘il"
+      ],
+      [
+       "роди́тель",
+       "ota yoki ona"
+      ],
+      [
+       "осмо́тр",
+       "ko‘rik"
+      ],
+      [
+       "ка́шель",
+       "yo‘tal"
+      ],
+      [
+       "сиро́п",
+       "sirop"
+      ],
+      [
+       "отоско́п",
+       "otoskop"
+      ]
+     ]
+    },
+    {
+     "t": "она́",
+     "w": [
+      [
+       "ма́ма",
+       "ona"
+      ],
+      [
+       "де́вочка",
+       "qiz bola"
+      ],
+      [
+       "дочь",
+       "qiz (farzand)"
+      ],
+      [
+       "приви́вка",
+       "emlash"
+      ],
+      [
+       "сыпь",
+       "toshma"
+      ],
+      [
+       "корь",
+       "qizamiq"
+      ],
+      [
+       "боль",
+       "og‘riq"
+      ],
+      [
+       "боле́знь",
+       "kasallik"
+      ]
+     ]
+    },
+    {
+     "t": "они́",
+     "w": [
+      [
+       "де́ти",
+       "bolalar"
+      ],
+      [
+       "роди́тели",
+       "ota-ona"
+      ],
+      [
+       "врачи́",
+       "shifokorlar"
+      ],
+      [
+       "лю́ди",
+       "odamlar"
+      ],
+      [
+       "глаза́",
+       "ko‘zlar"
+      ],
+      [
+       "у́ши",
+       "quloqlar"
+      ],
+      [
+       "зу́бы",
+       "tishlar"
+      ],
+      [
+       "весы́",
+       "tarozi"
+      ]
+     ]
+    }
+   ],
+   "text": [
+    "Э́то де́тская поликли́ника. Вот педиа́тр. Он здесь.",
+    "Э́то ма́ма и де́ти. Они́ то́же здесь.",
+    "— Где весы́? — Вот они́.",
+    "— Где сыпь? — Вот она́.",
+    "— Где лека́рства? — Они́ там."
+   ]
+  },
+  "2": {
+   "title": "Audio test",
+   "src": "https://elevenlabsusercontent.com/database/workspace/4203071c468f4f2fa1eaae155f401535/content_generation/bH8LHTMWhDa05oOftRFd/aKvPLLW4Olsk0pRoe3Iy/content.mp3?Expires=1798390800&KeyName=assets-cdn-key-1&Signature=Welj8mqoagyjwqGRAM8625qYsx8=",
+   "parts": [
+    "Gapni eshiting va rasm harfini yozing.",
+    "So‘zni eshiting: bittami yoki ko‘pmi? Belgilang.",
+    "Matnni eshiting: to‘g‘ri (П) yoki noto‘g‘ri (Л)?"
+   ]
+  }
  }
 }
