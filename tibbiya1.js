@@ -5,13 +5,17 @@ module.exports = function (app, sc, SB_URL) {
   const DIR = path.join(os.tmpdir(), 'tibbiya1');
   let DATA = {};
   try { DATA = JSON.parse(fs.readFileSync(path.join(__dirname, 'tibbiya1.json'), 'utf8')); } catch (e) { console.log('tibbiya1: json yo\'q'); }
+  // Loyihadagi tayyor fayl (tibbiya1/NN-S.mp3) bo'lsa, birinchi navbatda o'sha beriladi
+  const own = (id) => path.join(__dirname, 'tibbiya1', id + '.mp3');
+  const ver = (id) => { try { return '?v=' + fs.statSync(own(id)).size; } catch (e) { return ''; } };
   const pub = (id) => SB_URL + '/storage/v1/object/public/tts/tibbiya1/' + id + '.mp3';
   const st = { total: 0, supabase: 0, disk: 0, done: false, errors: [] };
   (async () => {
     try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) {}
     for (const [n, t] of Object.entries(DATA)) for (const s of ['1', '2']) {
-      if (!t[s] || !t[s].src) continue;
+      if (!t[s]) continue; if (!t[s].src && !fs.existsSync(own(n + '-' + s))) continue;
       const id = n + '-' + s; st.total++;
+      if (fs.existsSync(own(id))) { st.own = (st.own || 0) + 1; continue; }
       try {
         try { const h = await fetch(pub(id), { method: 'HEAD' }); if (h.ok) { st.supabase++; continue; } } catch (e) {}
         const r = await fetch(t[s].src); if (!r.ok) throw new Error('manba ' + r.status);
@@ -55,7 +59,7 @@ p.ru{font-size:18px;line-height:1.6;margin:0 0 8px}
 </style></head><body><div class="top"><div class="in"><div class="brand"><img src="/icon-192.png" alt="">Akademiya Pushkina · Tibbiy rus tili · A1</div>
 <h1>${+n}-mavzu · ${esc(t.ru)}</h1><div class="uz">${esc(t.uz)}</div></div></div>
 <div class="wrap"><div class="tabs">${tab('1', 'Yangi so‘zlar')}${tab('2', 'Audio test')}</div>
-<div class="card"><div class="ttl">${esc(it.title)}</div><audio controls preload="metadata" src="/audio/tibbiya1/${n}-${s}.mp3"></audio>
+<div class="card"><div class="ttl">${esc(it.title)}</div><audio controls preload="metadata" src="/audio/tibbiya1/${n}-${s}.mp3${ver(n + '-' + s)}"></audio>
 <div class="sp">Tezlik: <button data-r="0.85">Sekinroq</button><button data-r="1" class="on">Oddiy</button><button data-r="1.15">Tezroq</button></div></div>
 ${body}<div class="foot">Akademiya Pushkina · Samarqand · <a href="https://www.pushkina.uz">www.pushkina.uz</a></div></div>
 <script>var a=document.querySelector('audio'),b=[].slice.call(document.querySelectorAll('[data-r]'));b.forEach(function(x){x.onclick=function(){a.playbackRate=+x.dataset.r;b.forEach(function(y){y.classList.toggle('on',y===x)})}})</script></body></html>`;
@@ -64,6 +68,7 @@ ${body}<div class="foot">Akademiya Pushkina · Samarqand · <a href="https://www
   app.get(/^\/audio\/tibbiya1\/(\d\d)-([12])\.mp3$/, async (req, res) => {
     const id = req.params[0] + '-' + req.params[1], f = path.join(DIR, id + '.mp3');
     if (!(DATA[req.params[0]] || {})[req.params[1]]) return res.status(404).send('audio topilmadi');
+    if (fs.existsSync(own(id))) { res.setHeader('Cache-Control', 'public, max-age=86400'); return res.sendFile(own(id), { headers: { 'Content-Type': 'audio/mpeg' } }); }
     if (fs.existsSync(f)) { res.setHeader('Cache-Control', 'public, max-age=86400'); return res.sendFile(f, { headers: { 'Content-Type': 'audio/mpeg' } }); }
     try { const h = await fetch(pub(id), { method: 'HEAD' }); if (h.ok) return res.redirect(302, pub(id)); } catch (e) {}
     res.status(404).send('audio topilmadi');
